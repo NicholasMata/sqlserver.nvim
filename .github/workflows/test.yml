@@ -1,4 +1,4 @@
-name: Test
+name: Test next Windows baseline
 
 on:
   pull_request:
