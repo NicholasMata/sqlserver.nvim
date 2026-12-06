@@ -34,43 +34,50 @@ local function lines(fields)
   return table.concat(result, "\n"), marks
 end
 
-local function property_lines(fields)
+local function property_lines(fields, label_width)
   local result, marks = {}, {}
   for _, field in ipairs(fields) do
     if field[2] ~= nil and field[2] ~= "" then
       local value = display(field[2])
       local line = #result
+      local value_start
       if value:find("\n", 1, true) then
         result[#result + 1] = field[1] .. ":"
         vim.list_extend(result, vim.split(value, "\n", { plain = true }))
       else
-        result[#result + 1] = field[1] .. ": " .. value
+        local padding = label_width and math.max(1, label_width - #field[1]) or 1
+        value_start = #field[1] + 1 + padding
+        result[#result + 1] = field[1] .. ":" .. string.rep(" ", padding) .. value
       end
-      marks[#marks + 1] = { line = line, label = field[1], value = value, label_end = #field[1] + 1 }
+      marks[#marks + 1] =
+        { line = line, label = field[1], value = value, label_end = #field[1] + 1, value_start = value_start }
     end
   end
   return result, marks
 end
 
-local function entry(label, fields)
-  local result, marks = property_lines(fields)
+local function entry(label, fields, label_width)
+  local result, marks = property_lines(fields, label_width)
   return { label = label:gsub("[%c]", " "), lines = result, marks = marks }
 end
 
 function M.properties(job, data)
   local overview = {
-    entry("Overview", {
-      { "Job", job.name },
-      { "Description", job.description },
-      { "Owner", job.owner },
-      { "Category", job.category },
+    entry("Status", {
       { "Enabled", job.enabled },
       { "Execution", job.execution_status },
       { "Current step", job.current_step },
+    }, 17),
+    entry("Run activity", {
       { "Last outcome", job.last_run_outcome },
-      { "Last run", job.last_run_at },
-      { "Next run", job.next_run_at },
-    }),
+      { "Last run", job.last_run_at or "—" },
+      { "Next run", job.next_run_at or "—" },
+    }, 17),
+    entry("Details", {
+      { "Owner", job.owner },
+      { "Category", job.category },
+      { "Description", job.description },
+    }, 17),
   }
   local steps = {}
   for index, step in ipairs(data.steps or {}) do
@@ -83,7 +90,7 @@ function M.properties(job, data)
       { "Retry attempts", step.retry_attempts },
       { "Retry interval", step.retry_interval },
       { "Command", step.command },
-    })
+    }, 17)
   end
   local schedules = {}
   for _, schedule in ipairs(data.schedules or {}) do
@@ -95,7 +102,7 @@ function M.properties(job, data)
       { "End time", schedule.active_end_time },
       { "Start date", schedule.active_start_date },
       { "End date", schedule.active_end_date },
-    })
+    }, 17)
   end
   local alerts = {}
   for _, alert in ipairs(data.linked_alerts or {}) do
@@ -104,7 +111,7 @@ function M.properties(job, data)
       { "Type", labels.alert_type(alert.type) },
       { "Enabled", alert.enabled },
       { "Description", alert.event_description_keyword },
-    })
+    }, 17)
   end
   return {
     { label = "Overview", entries = overview },
@@ -116,39 +123,34 @@ end
 
 function M.alert_properties(alert)
   return {
-    {
-      label = "General",
-      entries = {
-        entry("General", {
-          { "Name", alert.name },
-          { "ID", alert.id },
-          { "Enable", alert.enabled },
-          { "Type", labels.alert_type(alert.type) },
-          { "Category", alert.category },
-          { "Database name", alert.database },
-          { "Event source", alert.event_source },
-          { "Severity", labels.severity(alert.severity) },
-          { "Error number", alert.message_id ~= 0 and alert.message_id or nil },
-          { "Message text", alert.event_description_keyword },
-          { "Performance condition", alert.performance_condition },
-          { "Namespace", alert.wmi_event_namespace },
-          { "Query", alert.wmi_event_query },
-          { "Execute job", alert.job_name },
-          { "Job ID", alert.job_id },
-          { "Number of occurrences", alert.occurrence_count },
-          { "Date of last alert", alert.last_occurrence_at },
-          { "Date of last response", alert.last_response_at },
-          { "Count reset", alert.count_reset_at },
-          { "Delay between responses (seconds)", alert.delay_between_responses },
-          { "Notify operators", alert.has_notification },
-          { "Additional notification message to send", alert.notification_message },
-          {
-            "Include alert error text in",
-            labels.notification_methods(alert.include_event_description),
-          },
-        }),
-      },
-    },
+    entry("Trigger", {
+      { "Database", alert.database },
+      { "Severity", labels.severity(alert.severity) },
+      { "Error number", alert.message_id ~= 0 and alert.message_id or nil },
+      { "Message text", alert.event_description_keyword },
+      { "Performance condition", alert.performance_condition },
+      { "Namespace", alert.wmi_event_namespace },
+      { "Query", alert.wmi_event_query },
+    }, 17),
+    entry("Response", {
+      { "Execute job", alert.job_name or (alert.job_id and "Name unavailable" or "No job configured") },
+      { "Notify operators", display(alert.has_notification) },
+    }, 17),
+    entry("Activity", {
+      { "Occurrences", alert.occurrence_count or "—" },
+      { "Last alert", alert.last_occurrence_at or "—" },
+      { "Last response", alert.last_response_at or "—" },
+    }, 17),
+    entry("More properties", {
+      { "ID", alert.id },
+      { "Category", alert.category },
+      { "Event source", alert.event_source },
+      { "Job ID", alert.job_id },
+      { "Count reset", alert.count_reset_at },
+      { "Delay between responses (seconds)", alert.delay_between_responses },
+      { "Additional notification message to send", alert.notification_message },
+      { "Include alert error text in", labels.notification_methods(alert.include_event_description) },
+    }),
   }
 end
 

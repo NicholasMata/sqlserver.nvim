@@ -92,7 +92,8 @@ T["Agent commands and public API inspect seeded jobs and alerts"] = require("tes
     local function properties_text()
       return table.concat(vim.api.nvim_buf_get_lines(vim.api.nvim_win_get_buf(properties_win), 0, -1, false), "\n")
     end
-    assert(properties_text():find("Job: sqlserver.nvim fixture no history", 1, true))
+    assert(properties_text():find("  sqlserver.nvim fixture no history", 1, true))
+    assert(properties_text():find("RUN ACTIVITY", 1, true))
     local marks = vim.api.nvim_buf_get_extmarks(
       vim.api.nvim_win_get_buf(properties_win),
       vim.api.nvim_get_namespaces()["sqlserver-agent-properties"],
@@ -250,9 +251,7 @@ T["Agent commands and public API inspect seeded jobs and alerts"] = require("tes
     local alert_win = vim.api.nvim_get_current_win()
     assert(vim.bo.filetype == "sqlserver-alert-properties")
     assert(
-      table
-        .concat(vim.api.nvim_buf_get_lines(0, 0, -1, false), "\n")
-        :find("Severity: 017 - Insufficient Resources", 1, true)
+      table.concat(vim.api.nvim_buf_get_lines(0, 0, -1, false), "\n"):find("Severity: +017 %- Insufficient Resources")
     )
     picker.opts.actions.object_refresh(picker, independent)
     assert(vim.api.nvim_win_is_valid(alert_win), "Pending refresh discarded alert properties")

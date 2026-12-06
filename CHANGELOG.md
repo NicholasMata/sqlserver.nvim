@@ -13,6 +13,10 @@ later releases.
 
 ### Added
 
+- Group Job and Alert Properties in compact windows beside Object Explorer.
+  Show the alert trigger, response, and activity first, with `d` to reveal
+  more properties.
+
 - Highlight only the trailing ellipsis in clipped result cells so the value
   keeps its normal color before opening the cell inspector.
 

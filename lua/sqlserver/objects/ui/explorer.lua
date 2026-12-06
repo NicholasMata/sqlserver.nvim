@@ -140,7 +140,17 @@ function M.open(context)
     cancel_details()
     close_job_views()
     alert_view_node = node
-    open_job_float(agent_properties.open_alert, node.alert)
+    local anchor = context.bufnr and vim.fn.bufwinid(context.bufnr)
+    open_job_float(function(alert, on_close)
+      return agent_properties.open_alert(alert, on_close, anchor)
+    end, node.alert)
+  end
+
+  local function open_job_properties(node, details)
+    local anchor = context.bufnr and vim.fn.bufwinid(context.bufnr)
+    open_job_float(function(job, data, on_close)
+      return agent_properties.open(job, data, on_close, anchor)
+    end, node.job, details)
   end
 
   local function find_kind(parent, kind)
@@ -604,7 +614,7 @@ function M.open(context)
       if job_view_node == node and next(job_windows) then
         close_job_views()
         job_view_node = node
-        open_job_float(agent_properties.open, node.job, details)
+        open_job_properties(node, details)
       end
       refresh(picker)
       for _, pending in ipairs(callbacks) do
@@ -626,7 +636,7 @@ function M.open(context)
       end
       if section == "properties" then
         job_view_node = node
-        open_job_float(agent_properties.open, node.job, details)
+        open_job_properties(node, details)
         return
       end
       local rows = agent_inspector.history(details)

@@ -105,8 +105,10 @@ definition-buffer collisions use the same focus-or-create workflow as
 Press `K` on SQL Server Agent to refresh Jobs or Alerts, or on either folder
 to refresh its list. On a job, the menu offers **Inspect job**, **View history**, **Refresh details**, and
 **Copy name**. `<CR>` on a job opens the inspector directly. The inspector
-opens a scrollable Job Properties window with Overview, Steps, Schedules,
-and Linked alerts. Press `1`–`4` or `h`/`l` to switch sections, `[`/`]` to
+opens a compact, scrollable Job Properties window beside the explorer.
+Overview groups current status, run activity, and job details. Press
+`1`–`4` or `h`/`l` to switch between Overview, Steps, Schedules, and
+Linked alerts, `[`/`]` to
 move between entries, and `q` to return to Object Explorer. Property names
 are muted, entry headings have an accent color, and enabled state, execution
 state, and last outcome use status colors. View history
@@ -126,7 +128,8 @@ sent to Object Explorer requests. No service or job mutation is offered.
 The Alerts branch includes all visible alerts, including those without jobs. Rows show
 enabled state, type, trigger conditions, and an associated job when available.
 Press `<CR>` or choose **Inspect alert** from `K` to open read-only Alert
-Properties, including occurrence and response details supplied by the service.
+Properties, grouped into Trigger, Response, and Activity. Press `d` to show
+more properties, including identifiers and notification options when available.
 Alert fields use SSMS terminology, with severity descriptions such as
 `016 - Miscellaneous User Error` and notification methods such as `E-mail`.
 Press `q` to return. **Refresh details** on an alert reloads the Alerts list;

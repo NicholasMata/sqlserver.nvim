@@ -429,15 +429,26 @@ T["Alerts load lazily with stable identity and complete read-only properties"] =
     assert(vim.bo[bufnr].filetype == "sqlserver-alert-properties" and not vim.bo[bufnr].modifiable)
     local text = table.concat(vim.api.nvim_buf_get_lines(bufnr, 0, -1, false), "\n")
     for _, expected in ipairs({
-      "Name: Independent",
-      "Enable: No",
-      "Severity: 016 - Miscellaneous User Error",
-      "Number of occurrences: 7",
-      "Date of last alert: Today",
-      "Additional notification message to send: Notify",
+      "Independent",
+      "Disabled · SQL Server event alert",
+      "Severity: +016 %- Miscellaneous User Error",
+      "Execute job: +No job configured",
+      "Occurrences: +7",
+      "Last alert: +Today",
     }) do
-      assert(text:find(expected, 1, true), text)
+      assert(text:find(expected), text)
     end
+    assert(not text:find("Additional notification", 1, true))
+    vim.api.nvim_feedkeys("d", "xt", false)
+    assert(
+      table
+        .concat(vim.api.nvim_buf_get_lines(bufnr, 0, -1, false), "\n")
+        :find("Additional notification message to send: Notify", 1, true)
+    )
+    vim.api.nvim_feedkeys("d", "xt", false)
+    assert(
+      not table.concat(vim.api.nvim_buf_get_lines(bufnr, 0, -1, false), "\n"):find("Additional notification", 1, true)
+    )
     assert(#state.requests == 1, "Inspecting an alert must use the loaded model")
     state.action(alert, "refresh_alerts")
     assert(vim.api.nvim_win_is_valid(win), "Pending refresh discarded successful details")
@@ -447,7 +458,7 @@ T["Alerts load lazily with stable identity and complete read-only properties"] =
     state.requests[3].done({ { id = 2, name = "Independent renamed", occurrence_count = 8 } })
     assert(state.alerts.children[1] == alert, "Refresh replaced stable alert identity")
     assert(not vim.api.nvim_win_is_valid(win))
-    assert(table.concat(vim.api.nvim_buf_get_lines(0, 0, -1, false), "\n"):find("Number of occurrences: 8", 1, true))
+    assert(table.concat(vim.api.nvim_buf_get_lines(0, 0, -1, false), "\n"):find("Occurrences: +8"))
     explorer.close(7124)
     assert(vim.bo.filetype ~= "sqlserver-alert-properties")
   end)
@@ -655,7 +666,7 @@ T["Properties sections and entries navigate and release their buffer"] = functio
     press("l", "Failure")
     press("]", "Warning")
     press("h", "Daily")
-    press("1", "Job: First")
+    press("1", "RUN ACTIVITY")
     vim.api.nvim_feedkeys("q", "xt", false)
     assert(not vim.api.nvim_win_is_valid(win) and not vim.api.nvim_buf_is_valid(bufnr))
   end)
@@ -677,8 +688,11 @@ T["Properties headings accept multiline Agent names and preserve their values"] 
       assert(type(mapping.callback) == "function")
       mapping.callback()
       local content = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
-      assert(content[3] == prefix .. names[index]:gsub("[%c]", " ") .. "  (1/1)")
-      assert(table.concat(content, "\n"):find("Name:\n" .. names[index], 1, true), "Full name was not preserved")
+      assert(content[6] == "  " .. prefix .. names[index]:gsub("[%c]", " "))
+      local unpadded = vim.tbl_map(function(line)
+        return (line:gsub("^  ", ""))
+      end, content)
+      assert(table.concat(unpadded, "\n"):find("Name:\n" .. names[index], 1, true), "Full name was not preserved")
       assert(not vim.bo[bufnr].modifiable, "Properties buffer became editable after switching sections")
       assert(vim.api.nvim_win_is_valid(win))
     end
