@@ -1,5 +1,13 @@
 local M = {}
 
+local unsupported_key_types = {
+  decimal = "The pinned SQL Tools Service cannot script decimal primary-key values",
+  numeric = "The pinned SQL Tools Service cannot script numeric primary-key values",
+  money = "The pinned SQL Tools Service cannot script money primary-key values",
+  smallmoney = "The pinned SQL Tools Service cannot script smallmoney primary-key values",
+  datetimeoffset = "SQL Tools Service can omit fractional seconds from datetimeoffset key values",
+}
+
 local comparisons = {
   ["="] = true,
   ["<>"] = true,
@@ -313,13 +321,9 @@ function M.capabilities(primary_key, edit_columns)
       capabilities.reason = "Updates and deletes require every primary key column in the edit result"
       return capabilities
     end
-    local type_name = types[name]
-    if type_name == "datetimeoffset" then
-      capabilities.reason = "SQL Tools Service can omit fractional seconds from datetimeoffset key values"
-      return capabilities
-    end
-    if type_name == "decimal" or type_name == "numeric" then
-      capabilities.reason = "The pinned SQL Tools Service cannot script decimal or numeric primary-key values"
+    local reason = unsupported_key_types[types[name]]
+    if reason then
+      capabilities.reason = reason
       return capabilities
     end
   end

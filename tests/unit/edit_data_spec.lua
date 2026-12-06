@@ -55,7 +55,7 @@ T["Distinguishes SQL NULL from text and empty strings in generated scripts"] = f
 end
 
 T["Keeps inserts available for key types the pinned service cannot script faithfully"] = function()
-  for _, type_name in ipairs({ "decimal", "numeric", "datetimeoffset" }) do
+  for _, type_name in ipairs({ "decimal", "numeric", "money", "smallmoney", "datetimeoffset" }) do
     local capabilities = eligibility.capabilities({ "ID" }, { { name = "ID", type_name = type_name } })
     assert(capabilities.insert and not capabilities.update and not capabilities.delete and capabilities.reason)
   end

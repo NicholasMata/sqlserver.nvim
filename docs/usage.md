@@ -372,9 +372,9 @@ Press Enter to edit the selected cell. Open the `K` menu to insert or delete a
 row, revert a change, or generate SQL for review. The grid marks updated cells,
 inserted rows, and deleted rows and shows how many rows have pending changes.
 A declared primary key must be present in the fresh results to update or delete
-existing rows. The pinned service cannot reliably script decimal, numeric, or
-datetimeoffset key values. Inserts remain available when the service supports
-them.
+existing rows. The pinned service cannot reliably script `decimal`, `numeric`,
+`money`, `smallmoney`, or `datetimeoffset` key values. Inserts remain available
+when the service supports them.
 
 Generating SQL rechecks the target and verifies that each update and delete
 predicate uses its declared primary key. The generated SQL opens in an unsaved,
