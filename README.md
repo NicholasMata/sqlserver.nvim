@@ -180,7 +180,7 @@ test environment, Docker integration workflow, coding style, and commit-message
 rules. The [architecture](docs/architecture.md) explains module ownership, and
 the [public Lua API](docs/public-api.md) documents UI-independent integration.
 Maintainers use the [release checklist](docs/releasing.md) for automated and
-manual `1.0.0` acceptance.
+manual release acceptance.
 
 The logo adapts the [Neovim logo](https://neovim.io/) by Jason Long
 ([CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)).
