@@ -20,6 +20,19 @@ GO
 USE TestDbA;
 CREATE TABLE dbo.PlanCapture (ID INT PRIMARY KEY, Value INT NOT NULL);
 INSERT dbo.PlanCapture VALUES (1, 0), (2, 0);
+CREATE TABLE dbo.EditEligibilityComposite (TenantID INT, ID INT, PRIMARY KEY (TenantID, ID));
+CREATE TABLE dbo.EditEligibilityDuplicates (ID INT, [Name] NVARCHAR(50));
+INSERT dbo.EditEligibilityDuplicates VALUES (1, N'Equal'), (1, N'Equal');
+CREATE TABLE dbo.EditEligibilityUnique (ID INT NOT NULL UNIQUE);
+CREATE TABLE dbo.EditReview (ID INT NOT NULL PRIMARY KEY, [Name] NVARCHAR(50) NOT NULL, Notes NVARCHAR(50) NULL);
+INSERT dbo.EditReview VALUES (1, N'First', N'Note'), (2, N'Second', NULL);
+CREATE TABLE dbo.EditCompositeReview (
+    TenantID INT NOT NULL,
+    Code NVARCHAR(20) NOT NULL,
+    Name NVARCHAR(50),
+    CONSTRAINT PK_EditCompositeReview PRIMARY KEY (TenantID, Code)
+);
+INSERT dbo.EditCompositeReview VALUES (1, N'North', N'Original');
 GO
 CREATE PROCEDURE dbo.GetPlanCapture @ID INT AS
 SELECT Value FROM dbo.PlanCapture WHERE ID = @ID;

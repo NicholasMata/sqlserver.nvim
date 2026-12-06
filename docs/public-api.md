@@ -59,7 +59,11 @@ sqlserver.execute({ bufnr = 0, text = "SELECT 1" }, callback)
 The result contains `cancelled`, a normalized `summary`, `result_sets`, and an
 idempotent `dispose()` function.
 Result sets contain columns, typed cells, total and displayed row counts,
-truncation state, ordinal, and an opaque locator. No result buffers are opened.
+truncation state, ordinal, and an opaque locator. Each result set also carries
+execution provenance with the executed SQL when available, source buffer,
+connection identity, and result-set identity. The provenance is captured at
+execution and stays associated with that result after later buffer edits or
+queries. No result buffers are opened.
 Call `dispose()` after finishing exports or other operations that use an opaque
 result locator. Built-in result views do this automatically when their
 execution is removed, evicted from history, or deleted with its source buffer.
@@ -211,6 +215,57 @@ Supported formats are `csv`, `json`, `xml`, and `xlsx`. The format is inferred
 from `path` unless `format` is supplied. A result-buffer number may be provided
 as `bufnr` instead of `result_set`. `selection` is optional; its row and column
 bounds are zero-based and inclusive.
+
+## Edit Data
+
+`edit_data({ bufnr = 0 }, callback)` starts an isolated edit session from the
+current result buffer and calls `callback(handle, err)`. Provide a result
+buffer number to target another buffer. The source query must still use the
+same live connection and database that produced the result. The service runs
+the validated, retained SELECT in the new session, leaving the source result
+and its export locator intact. See [Edit Data in the usage guide](usage.md#edit-data)
+for eligible SELECT shapes and key requirements.
+
+```lua
+sqlserver.edit_data({ bufnr = 0 }, function(session, err)
+  if err then
+    vim.notify(err.message, vim.log.levels.ERROR)
+    return
+  end
+  vim.print(session.snapshot().capabilities)
+  session.close()
+end)
+```
+
+| Handle method | Result |
+| --- | --- |
+| `snapshot()` | Returns `columns`, `rows`, `capabilities`, `target` with `schema` and `name`, `database`, `row_count`, and `pending_count` |
+| `change(action, args, callback)` | Stages or reverts a change and calls `callback(snapshot, err)` |
+| `script(callback)` | Revalidates the staged edits and calls `callback({ sql, database }, err)` |
+| `cancel()` | Cancels in-flight scripting while keeping pending changes |
+| `close()` | Discards pending changes and disposes the edit session |
+
+`row_count` counts the original rows in the fresh session before pending
+inserts. `pending_count` counts rows with staged changes. Each row contains an
+`id`, its `cells`, and a `state` of `clean`, `updated`, `inserted`, or
+`deleted`. Use the identifiers from the session snapshot for change arguments.
+
+| Change action | Named fields in `args` |
+| --- | --- |
+| `insert` | Pass an empty table |
+| `update` | `row_id`, `column_id`, and a string `value` or `nil` for SQL NULL |
+| `delete` | `row_id` |
+| `revert_cell` | `row_id` and `column_id` |
+| `revert_row` | `row_id` |
+
+`capabilities.update` and `capabilities.delete` require all declared primary
+key columns in the edit result. Script generation also verifies the key
+predicates for existing-row edits. Failed or cancelled script generation keeps
+the pending changes. The pinned service can represent an explicit text-column
+SQL NULL as an empty string in generated SQL. Script generation rejects that
+conversion and keeps the staged edits. The API returns SQL for the caller to
+review. The interactive command opens it in an unsaved buffer connected to
+the source database.
 
 ## Interactive Commands
 

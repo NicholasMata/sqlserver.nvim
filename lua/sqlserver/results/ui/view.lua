@@ -184,6 +184,13 @@ function M.is_result_buffer(bufnr)
   return result_sessions[bufnr or vim.api.nvim_get_current_buf()] ~= nil
 end
 
+---@param bufnr? integer
+---@return SqlServerResultProvenance?
+function M.provenance(bufnr)
+  local session = result_sessions[bufnr or vim.api.nvim_get_current_buf()]
+  return session and session.provenance and vim.deepcopy(session.provenance) or nil
+end
+
 function M.render_winbar(bufnr)
   bufnr = bufnr or vim.api.nvim_get_current_buf()
   local session = result_sessions[bufnr]
@@ -829,6 +836,7 @@ function M.show(result_sets, opts, source_bufnr, dispose, plans)
       result_index = index,
       cell_ranges = rendered.cell_ranges,
       result_set = result_set,
+      provenance = result_set.provenance and vim.deepcopy(result_set.provenance) or nil,
     }
     vim.api.nvim_create_autocmd("BufEnter", {
       buffer = bufnr,

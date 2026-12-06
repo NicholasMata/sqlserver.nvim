@@ -44,7 +44,7 @@ plans only read-only access to it.
 | 🟡 SQL Agent | Browse instance-level Jobs and Alerts through Object Explorer, with read-only properties, searchable job history, contextual actions, and public Lua APIs. Operators, Proxies, and standalone Schedules are tracked separately in [their feature issue](https://github.com/NicholasMata/sqlserver.nvim/issues/23). See [SQL Agent Jobs](usage.md#sql-agent-jobs) for the implemented workflow. |
 | ⚪ Backup | A dedicated backup workflow with configuration and status tracking is not planned. `BackupDatabase` currently inserts a SQL command into a query buffer; it is not a backup-management UI. |
 | ⚪ Restore | A dedicated restore workflow with configuration and status tracking is not planned. `RestoreDatabase` currently inserts a SQL command into a query buffer; it is not a restore-management UI. |
-| 🔵 Edit Data | Update eligible cells, add and delete rows, and use SQL Tools Service to generate an unsaved SQL buffer for review and manual execution. The feature does not apply changes automatically. Arbitrary query results are not assumed writable. See the [feature issue](https://github.com/NicholasMata/sqlserver.nvim/issues/22) for release scope. |
+| ✅ Edit Data | Stage changes from an eligible single-table SELECT and generate SQL for review and manual execution. Updates and deletes require a verified primary key. See [Edit Data](usage.md#edit-data) for supported queries and actions. |
 | ⚪ Security | Administration of logins, users, roles, and permissions. Connecting with a configured identity is supported, but a security-management UI is not planned. |
 
 ## Diagnostics

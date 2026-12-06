@@ -3,6 +3,46 @@ local utils = require("sqlserver.utils")
 
 local T = MiniTest.new_set()
 
+T["Query backend retains dispatched SQL across document changes"] = require("tests.helpers").async(function()
+  local original_request = utils.lsp_request_async
+  local original_wait = utils.wait_for_notification_async
+  local bufnr = vim.api.nvim_create_buf(false, true)
+  local line = "/*😀*/ SELECT 1; SELECT 2;"
+  local start_col = vim.str_utfindex("/*😀*/ ", "utf-16")
+  local end_col = start_col + #"SELECT 1;"
+  local range = { startLine = 0, startColumn = start_col, endLine = 0, endColumn = end_col }
+  local statement_range = { startLine = 0, startColumn = start_col, endLine = 1, endColumn = #"SELECT 1" }
+  utils.lsp_request_async = function(_, method)
+    if method:find("query/execute", 1, true) then
+      vim.api.nvim_buf_set_lines(bufnr, 0, -1, false, { "SELECT 99;" })
+    end
+    return {}
+  end
+  utils.wait_for_notification_async = function()
+    return { batchSummaries = { { selection = statement_range } } }
+  end
+  local backend = query_backend.create(bufnr, {})
+  local function execute(request)
+    vim.api.nvim_buf_set_lines(bufnr, 0, -1, false, { line })
+    return backend.execute_async(request)._sqlserver_executed_sql
+  end
+  local statement = execute({ kind = "statement", position = { line = 0, column = start_col } })
+  local selection = execute({ kind = "selection", text = "ignored", range = range })
+  local whole_buffer = execute({
+    kind = "buffer",
+    range = { startLine = 0, startColumn = 0, endLine = 0, endColumn = vim.str_utfindex(line, "utf-16") },
+  })
+  local text = execute({ kind = "selection", text = "SELECT 3;" })
+  statement_range.endColumn = 999
+  local invalid = execute({ kind = "statement", position = { line = 0, column = start_col } })
+  utils.lsp_request_async = original_request
+  utils.wait_for_notification_async = original_wait
+  vim.api.nvim_buf_delete(bufnr, { force = true })
+  assert(statement == "SELECT 1" and selection == "SELECT 1;")
+  assert(whole_buffer == line and text == "SELECT 3;")
+  assert(invalid == nil, "An out-of-bounds returned range must not guess the executed statement")
+end)
+
 T["Query backend should translate execution scopes"] = require("tests.helpers").async(function()
   local original_request = utils.lsp_request_async
   local original_wait = utils.wait_for_notification_async

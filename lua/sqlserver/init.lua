@@ -2,6 +2,7 @@ local tools_installer = require("sqlserver.adapters.sql_tools_service.installer"
 local utils = require("sqlserver.utils")
 local query_results = require("sqlserver.results.ui.view")
 local result_export_view = require("sqlserver.results.ui.export")
+local edit_data_view = require("sqlserver.edit_data.ui")
 local query_selection = require("sqlserver.queries.selection")
 local sql_keymaps = require("sqlserver.ui.keymaps")
 local commands = require("sqlserver.ui.commands")
@@ -626,6 +627,39 @@ local function new_query_async(name)
   local transaction, client = prepare_query_async(name)
   transaction.commit()
   return transaction.bufnr, client
+end
+
+local function open_edit_review(sql, result_bufnr, edit_bufnr)
+  utils.try_resume(coroutine.create(function()
+    local provenance = query_results.provenance(result_bufnr)
+    local source = provenance and workspace_registry.get(provenance.source_bufnr)
+    if not source then
+      error("The source query is no longer available", 0)
+    end
+    local params = source.get_edit_connection(provenance)
+    local transaction = prepare_query_async(nil, vim.split(sql, "\n", { plain = true }))
+    local ok, err = pcall(function()
+      local workspace = assert(workspace_registry.get(transaction.bufnr), "SQL Tools Service is unavailable")
+      workspace.connect_async(params)
+      source.get_edit_connection(provenance)
+      local winid = vim.fn.bufwinid(edit_bufnr)
+      assert(winid ~= -1 and edit_data_view.is_open(edit_bufnr), "The edit session was closed")
+      vim.bo[transaction.bufnr].modified = true
+      vim.api.nvim_win_call(winid, function()
+        vim.cmd.split()
+        vim.api.nvim_win_set_buf(0, transaction.bufnr)
+      end)
+      local review_window = vim.fn.bufwinid(transaction.bufnr)
+      assert(review_window ~= -1, "Could not open the SQL review buffer")
+      transaction.commit(function()
+        vim.api.nvim_set_current_win(review_window)
+      end)
+    end)
+    if not ok then
+      transaction.rollback()
+      error(err, 0)
+    end
+  end))
 end
 
 local function sanitized_definition_name(object)
@@ -1424,6 +1458,35 @@ command_handlers = {
     end)
   end,
 
+  edit_data_result = function()
+    local bufnr = vim.api.nvim_get_current_buf()
+    public_api.edit_data({ bufnr = bufnr }, function(session, err)
+      if not session then
+        utils.log_error(err.message)
+        return
+      end
+      local ok, view_error = pcall(edit_data_view.open, bufnr, session, {
+        review = open_edit_review,
+        max_cell_width = plugin_opts.results.max_cell_width,
+      })
+      if not ok then
+        utils.log_error(view_error)
+      end
+    end)
+  end,
+
+  close_edit_data = function()
+    if not edit_data_view.close() then
+      utils.log_error("No Edit Data view is open in this buffer")
+    end
+  end,
+
+  cancel_edit_data_operation = function()
+    if not edit_data_view.cancel() and not public_api.cancel_edit_data() then
+      utils.log_info("There is no Edit Data operation to cancel")
+    end
+  end,
+
   inspect_result_cell = function(opts)
     public_api.inspect_cell(opts, function(_, err)
       if err then
@@ -1676,6 +1739,8 @@ local M = {
   job_details = public_api.job_details,
   script_object = public_api.script_object,
   export_results = public_api.export_results,
+  edit_data = public_api.edit_data,
+  cancel_edit_data = public_api.cancel_edit_data,
   inspect_cell = public_api.inspect_cell,
   open_plan = public_api.open_plan,
   export_plan = public_api.export_plan,

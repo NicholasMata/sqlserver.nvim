@@ -1,9 +1,61 @@
 local utils = require("sqlserver.utils")
-local result_cell = require("sqlserver.results.cell")
+local result_cells = require("sqlserver.adapters.sql_tools_service.result_cells")
 local connection_profiles = require("sqlserver.connections.profiles")
+local edit_data = require("sqlserver.adapters.sql_tools_service.edit_data")
 local plans = require("sqlserver.adapters.sql_tools_service.plans")
 
 local M = {}
+
+local document_newline = vim.fn.has("win32") == 1 and "\r\n" or "\n"
+
+local function document_column(line, column)
+  if type(line) ~= "string" or type(column) ~= "number" or column < 0 or column % 1 ~= 0 then
+    return nil
+  end
+  if column > vim.str_utfindex(line, "utf-16") then
+    return nil
+  end
+  local offset = vim.str_byteindex(line, "utf-16", column)
+  if vim.str_utfindex(line, "utf-16", offset) == column then
+    return offset
+  end
+end
+
+local function document_sql(lines, range, newline)
+  if type(range) ~= "table" or type(range.startLine) ~= "number" or type(range.endLine) ~= "number" then
+    return nil
+  end
+  local first, last = range.startLine + 1, range.endLine + 1
+  local start_col = document_column(lines[first], range.startColumn)
+  local end_col = document_column(lines[last], range.endColumn)
+  if not (start_col and end_col) or first > last or (first == last and start_col >= end_col) then
+    return nil
+  end
+  if first == last then
+    return lines[first]:sub(start_col + 1, end_col)
+  end
+  local selected = { lines[first]:sub(start_col + 1) }
+  for line = first + 1, last - 1 do
+    selected[#selected + 1] = lines[line]
+  end
+  selected[#selected + 1] = lines[last]:sub(1, end_col)
+  return table.concat(selected, newline)
+end
+
+local function statement_sql(lines, selection)
+  if type(selection) ~= "table" or type(selection.endLine) ~= "number" or type(selection.endColumn) ~= "number" then
+    return nil
+  end
+  -- A single batch reports one line past the last statement line, with a
+  -- column relative to the statement if both endpoints are on its first line.
+  -- The language service constructs statement text from CRLF-joined lines.
+  local range = vim.deepcopy(selection)
+  range.endLine = range.endLine - 1
+  if range.endLine == range.startLine and type(range.startColumn) == "number" then
+    range.endColumn = range.endColumn + range.startColumn
+  end
+  return document_sql(lines, range, "\r\n")
+end
 
 local function connection_timeout_error(timeout_ms)
   return setmetatable({
@@ -52,16 +104,9 @@ function M.get_result_rows_async(locator, columns)
     error("SQL Tools Service returned no result rows", 0)
   end
 
-  -- The pinned service discards long values while writing its cache, before
-  -- query/subset. It returns no truncation flag and cannot recover that tail.
-  -- Treat values at the storage boundary conservatively, including exact fits.
-  local settings = (((client.config or {}).settings or {}).mssql or {}).query or {}
-  -- GetSubset concatenates FOR JSON/XML chunks identified by these exact
-  -- single-column names. SQL Server emits chunks of at most 2033 UTF-16
-  -- units, so the aggregate length is not a per-cell storage boundary.
-  -- Keep low custom storage limits conservative: individual chunks may
-  -- have been clipped before concatenation and cannot be recovered.
-  local aggregate = require("sqlserver.results.column").aggregate_format(columns or {})
+  columns = columns or {}
+  local settings = result_cells.settings(client)
+  local aggregate = require("sqlserver.results.column").aggregate_format(columns)
   return vim
     .iter(result.resultSubset.rows)
     :map(function(row)
@@ -70,24 +115,7 @@ function M.get_result_rows_async(locator, columns)
         .iter(row)
         :map(function(cell)
           column_index = column_index + 1
-          local column = (columns or {})[column_index] or {}
-          local is_xml = column.is_xml or (column.type_name or ""):lower() == "xml"
-          local limit = is_xml and (settings.maxXmlCharsToStore or 2097152) or (settings.maxCharsToStore or 65535)
-          local type_name = (column.type_name or ""):lower()
-          local is_binary = type_name == "image" or type_name:find("binary", 1, true)
-          local length = is_binary and math.max(0, (#(cell.displayValue or "") - 2) / 2)
-            or vim.str_utfindex(cell.displayValue or "", "utf-16")
-          local uncertain = (aggregate or column.is_long)
-            and not cell.isNull
-            and length >= limit
-            and (not aggregate or limit <= 2033)
-          return result_cell.create({
-            completeness = uncertain and "possibly_truncated" or "complete",
-            limit = uncertain and limit or nil,
-            display_value = cell.displayValue,
-            invariant_value = cell.invariantCultureDisplayValue ~= vim.NIL and cell.invariantCultureDisplayValue or nil,
-            is_null = cell.isNull,
-          })
+          return result_cells.normalize(cell, columns[column_index], settings, aggregate)
         end)
         :totable()
     end)
@@ -204,6 +232,9 @@ function M.create(bufnr, client, timeouts)
   return {
     owner_uri = owner_uri,
     fetch_result_rows_async = M.get_result_rows_async,
+    create_edit_session = function(edit_owner_uri)
+      return edit_data.create(client, bufnr, owner_uri, edit_owner_uri, timeouts)
+    end,
 
     connect_async = function(connect_params)
       connect_params.ownerUri = owner_uri
@@ -268,6 +299,11 @@ function M.create(bufnr, client, timeouts)
 
       -- Passing the owning buffer makes Neovim flush its pending didChange for
       -- this document before SQL Tools Service selects from it.
+      local document = request.kind == "statement" and vim.api.nvim_buf_get_lines(bufnr, 0, -1, false) or nil
+      local sql = params.query
+      if params.querySelection then
+        sql = document_sql(vim.api.nvim_buf_get_lines(bufnr, 0, -1, false), params.querySelection, document_newline)
+      end
       local result, request_error = utils.lsp_request_async(client, method, params, bufnr)
       if request_error then
         error("Error executing query: " .. request_error.message, 0)
@@ -289,6 +325,11 @@ function M.create(bufnr, client, timeouts)
         error("Could not execute query: " .. vim.inspect(notification_error), 0)
       end
       completed._sqlserver_query_id = query_id
+      local batches = completed.batchSummaries or {}
+      if request.kind == "statement" and #batches == 1 then
+        sql = statement_sql(document, batches[1].selection)
+      end
+      completed._sqlserver_executed_sql = sql
       return completed
     end,
 
