@@ -60,6 +60,9 @@ later releases.
 
 ### Fixed
 
+- Fix managed SQL Tools Service installation on Windows when Neovim is
+  launched from PowerShell 7.
+
 - Keep concatenated `FOR JSON` / `FOR XML` results copyable beyond scalar
   storage limits and detect JSON per text cell instead of using a first-row
   hint. Preserve JSON filetype and skip feedback for `FOR JSON` above 1 MiB.
