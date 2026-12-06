@@ -119,8 +119,10 @@ function M.download_tools_async(release, data_folder)
   local extract
   if jit.os == "Windows" then
     extract = run_powershell_async(
-      "Expand-Archive -LiteralPath $env:SQLSERVER_NVIM_DOWNLOAD_ARCHIVE "
-        .. "-DestinationPath $env:SQLSERVER_NVIM_INSTALL_STAGING",
+      "$ErrorActionPreference='Stop'; "
+        .. "Add-Type -AssemblyName System.IO.Compression.FileSystem; "
+        .. "[IO.Compression.ZipFile]::ExtractToDirectory("
+        .. "$env:SQLSERVER_NVIM_DOWNLOAD_ARCHIVE, $env:SQLSERVER_NVIM_INSTALL_STAGING)",
       {
         SQLSERVER_NVIM_DOWNLOAD_ARCHIVE = archive,
         SQLSERVER_NVIM_INSTALL_STAGING = staging,
