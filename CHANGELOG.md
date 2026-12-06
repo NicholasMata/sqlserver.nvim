@@ -13,6 +13,11 @@ later releases.
 
 ### Added
 
+- Stage inserts, updates, and deletes from an eligible single-table result
+  with `:SQLServer EditData` or the `edit_data()` Lua API. Revert pending
+  changes inline and generate SQL for review and manual execution. Updates
+  and deletes require a verified primary key.
+
 - Group Job and Alert Properties in compact windows beside Object Explorer.
   Show the alert trigger, response, and activity first, with `d` to reveal
   more properties.
@@ -64,6 +69,8 @@ later releases.
 - Show plan actions in WhichKey and use `ExportPlan` or the result export
   shortcut to export the original XML as `.sqlplan`, suggesting a filename
   based on the source query, plan kind, and plan number.
+- Include the executed SQL and source connection identity when available in
+  each result set returned by the `execute()` Lua API.
 
 ### Fixed
 
@@ -77,5 +84,7 @@ later releases.
 
 - Filter `:SQLServer` command completion by the typed prefix, ignoring case
   while preserving context-sensitive suggestions and command capitalization.
+- Preserve the cursor column for statement execution when non-ASCII
+  characters precede it on the same line.
 
 [Unreleased]: https://github.com/NicholasMata/sqlserver.nvim/compare/v1.0.0...next

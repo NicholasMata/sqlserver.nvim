@@ -1,6 +1,7 @@
 local M = {}
 local query_summary = require("sqlserver.queries.summary")
 local operations = require("sqlserver.workspace.operations")
+local last_connection_generation = 0
 
 M.states = {
   starting = "starting SQL Tools Service",
@@ -22,6 +23,7 @@ function M.create(opts)
   local connect_params
   local last_connect_params
   local connection_info
+  local connection_generation
   local backend = opts.backend
   local objects = opts.objects
   local activity = {}
@@ -31,6 +33,7 @@ function M.create(opts)
   local agent_backend = opts.agent
   local agent_timeout = opts.agent_timeout == nil and 10000 or opts.agent_timeout
   local agent_slots = {}
+  local edit_manager
   local workspace
 
   local function emit(event)
@@ -118,7 +121,11 @@ function M.create(opts)
   local cancel_agent_requests
   local function set_state(next_state)
     if next_state == M.states.disconnected then
+      connection_generation = nil
       cancel_agent_requests(true)
+      if edit_manager then
+        edit_manager.close_all()
+      end
     end
     state = next_state
   end
@@ -292,8 +299,60 @@ function M.create(opts)
     return connect_params and vim.deepcopy(connect_params) or nil
   end
 
+  function workspace.get_edit_connection(provenance)
+    local options = connect_params and connect_params.connection.options
+    local source = provenance.connection
+    assert(
+      not disposed
+        and state == M.states.connected
+        and source
+        and source.database
+        and options
+        and options.database == source.database
+        and workspace.get_connection_generation() == provenance.connection_generation
+        and provenance.connection_generation ~= nil,
+      "Reconnect and rerun the query in its source database before editing"
+    )
+    return vim.deepcopy(connect_params)
+  end
+
+  function workspace.edit_data()
+    edit_manager = edit_manager
+      or require("sqlserver.edit_data.workspace").create({
+        connection = workspace.get_edit_connection,
+        create_adapter = function(uri)
+          return backend.create_edit_session(uri)
+        end,
+        record_error = function(message)
+          workspace.record_message(message, true)
+        end,
+      })
+    return edit_manager
+  end
+
+  function workspace.run_edit_operation_async(message, action)
+    local operation_id = begin_operation("edit_data", "Edit Data", message)
+    local ok, result = pcall(action)
+    if not ok then
+      local reason = type(result) == "table" and result or {}
+      local cancelled = reason.code == "cancelled" or reason.code == "edit_cancelled"
+      finish_operation(
+        operation_id,
+        cancelled and "cancelled" or "error",
+        message .. (cancelled and " cancelled" or " failed")
+      )
+      error(result, 0)
+    end
+    finish_operation(operation_id, "success", "Edit Data ready")
+    return result
+  end
+
   function workspace.get_connection()
     return connect_params and connect_params.connection and vim.deepcopy(connect_params.connection.options) or nil
+  end
+
+  function workspace.get_connection_generation()
+    return connection_generation
   end
 
   function workspace.get_connection_info()
@@ -409,6 +468,8 @@ function M.create(opts)
       return false
     end
     local operation = operation_manager.operation(operation_id)
+    last_connection_generation = last_connection_generation + 1
+    connection_generation = last_connection_generation
     set_state(M.states.connected)
     return operation and operation.succeed({ phase = "ready", message = "Connected" }) or false
   end
@@ -556,6 +617,9 @@ function M.create(opts)
       error("You are currently " .. state, 0)
     end
     cancel_agent_requests(true)
+    if edit_manager then
+      edit_manager.close_all()
+    end
     local operation_id = begin_operation("connection", "SQL Server connection", "Disconnecting")
     local ok, err = pcall(backend.disconnect_async)
     if not ok then
@@ -658,6 +722,9 @@ function M.create(opts)
     end
     disposed = true
     cancel_agent_requests(true)
+    if edit_manager then
+      edit_manager.close_all()
+    end
 
     if active_object_script then
       pcall(active_object_script.cancel)
@@ -848,6 +915,9 @@ function M.create(opts)
   function workspace.connection_changed_async(result)
     if not (result and result.ownerUri == backend.owner_uri and result.connection) then
       return
+    end
+    if edit_manager and result.connection.databaseName ~= (workspace.get_connection() or {}).database then
+      edit_manager.close_all()
     end
     connect_params = vim.tbl_deep_extend("force", connect_params or {}, {
       connection = {

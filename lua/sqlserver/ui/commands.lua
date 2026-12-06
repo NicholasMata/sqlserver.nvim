@@ -2,6 +2,7 @@ local utils = require("sqlserver.utils")
 local workspace_module = require("sqlserver.workspace")
 local workspace_registry = require("sqlserver.workspace.registry")
 local query_results = require("sqlserver.results.ui.view")
+local edit_data_view = require("sqlserver.edit_data.ui")
 
 local M = {}
 
@@ -30,6 +31,9 @@ local function available_commands(handlers)
     NewQuery = handlers.new_query,
     NewDefaultQuery = handlers.new_default_query,
     ExportQueryResults = handlers.export_query_results,
+    EditData = handlers.edit_data_result,
+    CloseEditData = handlers.close_edit_data,
+    CancelEditData = handlers.cancel_edit_data_operation,
     ShowResults = handlers.show_results,
     ShowQuery = handlers.show_query,
     NextResult = handlers.next_result,
@@ -64,7 +68,9 @@ end
 
 local function get_items()
   local workspace = workspace_registry.get()
-  if vim.b.sqlserver_cell_info then
+  if edit_data_view.is_open() then
+    return { "CloseEditData", "CancelEditData" }
+  elseif vim.b.sqlserver_cell_info then
     return { "ToggleCellFormat", "OpenCellBuffer", "CloseCellInspector", "CellInfo" }
   elseif vim.b.sqlserver_plan_info then
     return {
@@ -84,6 +90,8 @@ local function get_items()
       "NewDefaultQuery",
       "EditConnections",
       "ExportQueryResults",
+      "EditData",
+      "CancelEditData",
       "NextResult",
       "PreviousResult",
       "NextExecution",

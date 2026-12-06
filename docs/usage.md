@@ -346,6 +346,55 @@ combination indistinguishable while result row highlighting is enabled.
 Result windows disable Neovim's `list` option so alignment padding does not
 appear as trailing-whitespace markers; other windows retain their own setting.
 
+### Edit Data
+
+From a result buffer, run `:SQLServer EditData` to stage edits. The source
+query must still use the live connection and database that produced the
+result. SQL Tools Service runs the original, retained SELECT in an isolated
+edit session and presents fresh rows. Opening the edit session preserves the
+original result and its export locator.
+
+This query can open Edit Data when `ID` is the table's primary key.
+
+```sql
+SELECT ID, Name, Age FROM dbo.Person WHERE ID = 1;
+```
+
+Edit Data supports a single SELECT with named columns from one user table in
+the current database. Optional WHERE filters may compare direct columns and
+literal values. ORDER BY may reference direct columns. Use brackets around
+identifiers that need delimiters, and match the spelling in FROM when
+qualifying a column. Edit Data reports an eligibility error for wildcards,
+TOP, DISTINCT, aliases, computed projections, joins, subqueries, hints, and
+multiple statements or result sets.
+
+Press Enter to edit the selected cell. Open the `K` menu to insert or delete a
+row, revert a change, or generate SQL for review. The grid marks updated cells,
+inserted rows, and deleted rows and shows how many rows have pending changes.
+A declared primary key must be present in the fresh results to update or delete
+existing rows. The pinned service cannot reliably script decimal, numeric, or
+datetimeoffset key values. Inserts remain available when the service supports
+them.
+
+Generating SQL rechecks the target and verifies that each update and delete
+predicate uses its declared primary key. The generated SQL opens in an unsaved,
+editable buffer connected to the source database. Review the statements there
+and execute them using the usual query commands when ready. Database changes
+occur only when you execute the SQL.
+
+<p align="center">
+  <img src="assets/edit-data-review.png" alt="Three staged row changes above an unsaved review buffer containing UPDATE, INSERT, and DELETE statements" width="1000">
+</p>
+
+SQL Tools Service can script an explicit SQL NULL in a text column as an
+empty string. Edit Data rejects that script and keeps the changes staged so
+you can revert the affected cell before trying again.
+
+Use `:SQLServer CancelEditData` to cancel script generation and keep pending
+changes. Use `q` or `:SQLServer CloseEditData` to discard pending changes and
+close the edit session. See the [Edit Data Lua API](public-api.md#edit-data) for
+automation.
+
 ### Result history
 
 Executing again activates a new execution without deleting older result
@@ -535,6 +584,9 @@ scope, screenshot, and configuration.
 | `RefreshCache` | Refresh metadata and IntelliSense caches |
 | `EditConnections` | Edit connection profiles |
 | `ExportQueryResults` | Export the current result set |
+| `EditData` | Open an isolated edit session from an eligible result |
+| `CancelEditData` | Cancel script generation and keep pending edits |
+| `CloseEditData` | Close the edit session and discard pending edits |
 | `ShowResults` | Focus or reopen the current SQL buffer's active execution |
 | `NextResult` | Display the next result set |
 | `PreviousResult` | Display the previous result set |

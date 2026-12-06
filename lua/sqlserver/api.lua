@@ -216,6 +216,7 @@ function M.execute(opts, callback)
     end
     local connection = workspace.get_connection()
     local context = connection and connection_profiles.public_view(connection) or nil
+    local connection_generation = workspace.get_connection_generation()
     local raw, lifecycle = workspace.execute_async(request, { defer_completion = true })
     if not raw then
       return { cancelled = true, result_sets = {} }
@@ -260,8 +261,25 @@ function M.execute(opts, callback)
         return { cancelled = true, result_sets = {}, plans = {} }
       end
     end
+    local summary = query_summary.create(raw)
+    local provenance = {
+      sql = raw._sqlserver_executed_sql or (request.kind ~= "statement" and not request.range and request.text or nil),
+      source_bufnr = workspace.bufnr,
+      connection = connection and {
+        server = connection.server,
+        database = connection.database,
+        user = connection.user,
+        authenticationType = connection.authenticationType,
+      } or nil,
+      connection_generation = connection_generation,
+      execution_id = query_id,
+      batch_count = summary.batch_count,
+      result_set_count = summary.result_set_count,
+      has_error = summary.has_error,
+      plan = request.plan,
+    }
     local collected_ok, collected =
-      pcall(result_sets.collect_async, raw, configured.results.max_rows, workspace.fetch_result_rows_async)
+      pcall(result_sets.collect_async, raw, configured.results.max_rows, workspace.fetch_result_rows_async, provenance)
     if not collected_ok then
       pcall(workspace.dispose_query_async, query_id)
       lifecycle.fail("Loading query results failed", collected)
@@ -273,7 +291,7 @@ function M.execute(opts, callback)
     local released = false
     local execution = {
       cancelled = false,
-      summary = query_summary.create(raw),
+      summary = summary,
       result_sets = collected,
       plans = plans,
       plan_status = request.plan and (#plans > 0 and "captured" or "none") or nil,
@@ -433,6 +451,56 @@ function M.inspect_cell(opts, callback)
     require_config()
     return require("sqlserver.results.ui.view").inspect_cell(opts)
   end)
+end
+
+---@param opts? { bufnr?: integer }
+---@param callback fun(result?: table, error?: table)
+function M.edit_data(opts, callback)
+  opts = opts or {}
+  run("edit_data_failed", callback, function()
+    local bufnr = opts.bufnr
+    if not bufnr or bufnr == 0 then
+      bufnr = vim.api.nvim_get_current_buf()
+    end
+    local provenance = require("sqlserver.results.ui.view").provenance(bufnr)
+    if not provenance then
+      error(api_error("edit_data_unavailable", "Open a retained query result to use Edit Data"), 0)
+    end
+    local workspace = get_workspace(provenance.source_bufnr)
+    local manager = workspace.edit_data()
+    local session = workspace.run_edit_operation_async("Opening edit session", function()
+      return manager.start_async(bufnr, provenance, require_config().results.max_rows)
+    end)
+    return {
+      snapshot = session.snapshot,
+      change = function(action, change_opts, done)
+        run("edit_data_failed", done, function()
+          return workspace.run_edit_operation_async("Changing pending edits", function()
+            return session.action_async(action, change_opts)
+          end)
+        end)
+      end,
+      script = function(done)
+        run("edit_script_failed", done, function()
+          return workspace.run_edit_operation_async("Generating review SQL", session.script_async)
+        end)
+      end,
+      cancel = session.cancel_script,
+      close = function()
+        return manager.close(bufnr, session)
+      end,
+      _on_close = function(fn)
+        manager.on_close(bufnr, session, fn)
+      end,
+    }
+  end)
+end
+
+function M.cancel_edit_data(bufnr)
+  bufnr = bufnr and bufnr ~= 0 and bufnr or vim.api.nvim_get_current_buf()
+  local provenance = require("sqlserver.results.ui.view").provenance(bufnr)
+  local workspace = provenance and workspace_registry.get(provenance.source_bufnr)
+  return workspace and workspace.edit_data().cancel(bufnr) or false
 end
 
 ---@param opts { plan: SqlServerPlan }

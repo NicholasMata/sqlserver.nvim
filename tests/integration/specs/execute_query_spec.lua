@@ -28,7 +28,50 @@ T["Execute query should run the statement under the cursor"] = require("tests.he
   assert(not results:find("Bob"), "SQL query executed more than the statement under the cursor")
   assert(lines[1]:find("󰎠  ID", 1, true), "Non-null integer metadata did not render its type icon")
   assert(lines[1]:find("󰀬ˀ Name", 1, true), "Nullable text metadata did not render its icon and marker")
+  local provenance = require("sqlserver.results.ui.view").provenance()
+  assert(provenance.sql == "SELECT * FROM TestDbA.dbo.Person WHERE ID = 2", vim.inspect(provenance))
+  assert(provenance.source_bufnr == buf and provenance.connection.database == vim.env.DbDatabase)
   vim.cmd("bdelete")
+end)
+
+T["Document selection retains exact SQL with UTF-16 columns"] = require("tests.helpers").async(function()
+  local buf = vim.api.nvim_get_current_buf()
+  local prefix = "SELECT N'😀'; "
+  local sql = "SELECT 42 AS Value;"
+  vim.api.nvim_buf_set_lines(buf, 0, -1, false, { prefix .. sql .. " SELECT 99;" })
+  local start_column = vim.str_utfindex(prefix, "utf-16")
+  local execution = test_utils.await(function(callback)
+    sqlserver.execute({
+      bufnr = buf,
+      request = {
+        kind = "selection",
+        range = { startLine = 0, startColumn = start_column, endLine = 0, endColumn = start_column + #sql },
+      },
+    }, callback)
+  end)
+  local result = execution.result_sets[1]
+  assert(#execution.result_sets == 1 and result.rows[1][1].display_value == "42")
+  assert(result.provenance.sql == sql and result.provenance.source_bufnr == buf)
+end)
+
+T["Statement provenance preserves same-line and multiline Unicode SQL"] = require("tests.helpers").async(function()
+  local buf = vim.api.nvim_get_current_buf()
+  local prefix = "SELECT N'😀'; "
+  local first_line = "SELECT N'💡' AS Value"
+  local second_line = "  WHERE 1 = 1"
+  local function execute(lines)
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
+    vim.api.nvim_win_set_cursor(0, { 1, #prefix })
+    return test_utils.await(function(callback)
+      sqlserver.execute({ bufnr = buf }, callback)
+    end).result_sets[1]
+  end
+  local same_line = execute({ prefix .. first_line .. "; SELECT 99;" })
+  assert(same_line.provenance.sql == first_line, vim.inspect(same_line.provenance))
+  assert(same_line.rows[1][1].display_value == "💡")
+  local multi_line = execute({ prefix .. first_line, second_line .. "; SELECT 99;" })
+  assert(multi_line.provenance.sql == first_line .. "\r\n" .. second_line, vim.inspect(multi_line.provenance))
+  assert(multi_line.rows[1][1].display_value == "💡")
 end)
 
 return T
