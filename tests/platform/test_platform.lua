@@ -14,7 +14,14 @@ T["managed SQL Tools Service installs from special-character paths"] = helpers.a
   -- PowerShell treats spaces and ampersands as syntax when native command
   -- arguments are not preserved correctly. Exercise both the download archive
   -- and extraction destination with a path that requires proper quoting.
-  local data_dir = vim.fn.tempname() .. " sqlserver.nvim & installer"
+  local suffix = vim.env.SQLSERVER_DIAG_PLAIN_PATH == "1" and "-sqlserver-nvim-installer"
+    or " sqlserver.nvim & installer"
+  local data_dir = vim.fn.tempname() .. suffix
+  if jit.os == "Windows" then
+    io.stderr:write(
+      ("INSTALL PROBE case=%s\n"):format(vim.env.SQLSERVER_DIAG_PLAIN_PATH == "1" and "plain" or "original")
+    )
+  end
   local setup_complete = false
   local setup_error
   local stop_error

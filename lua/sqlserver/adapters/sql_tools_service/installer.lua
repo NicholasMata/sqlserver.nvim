@@ -83,7 +83,17 @@ function M.download_tools_async(release, data_folder)
 
   remove(staging)
   remove(backup)
-  vim.fn.mkdir(staging, "p")
+  local made_staging = vim.fn.mkdir(staging, "p")
+  if jit.os == "Windows" then
+    io.stderr:write(
+      ("INSTALL PROBE staging=%q mkdir=%d exists=%d path_length=%d\n"):format(
+        staging,
+        made_staging,
+        vim.fn.isdirectory(staging),
+        #staging
+      )
+    )
+  end
   utils.log_info("Downloading SQL Tools Service...")
 
   local download
@@ -118,6 +128,50 @@ function M.download_tools_async(release, data_folder)
     )
   else
     extract = run_async({ "tar", "-xzf", archive, "-C", staging })
+  end
+  if jit.os == "Windows" then
+    local children = vim.fn.isdirectory(staging) == 1 and vim.fn.readdir(staging) or {}
+    local first_entries = vim.list_slice(children, 1, 12)
+    local expected_name = vim.fs.basename(executable)
+    io.stderr:write(
+      ("INSTALL PROBE archive=%q bytes=%d path_length=%d\n"):format(archive, vim.fn.getfsize(archive), #archive)
+    )
+    io.stderr:write(
+      ("INSTALL PROBE extraction exit=%d stdout=%q stderr=%q\n"):format(
+        extract.code,
+        extract.stdout or "",
+        extract.stderr or ""
+      )
+    )
+    io.stderr:write(
+      ("INSTALL PROBE after extraction exists=%d entries=%d first=%s listed_exe=%s readable=%d uv_stat=%s\n"):format(
+        vim.fn.isdirectory(staging),
+        #children,
+        vim.json.encode(first_entries),
+        tostring(vim.list_contains(children, expected_name)),
+        vim.fn.filereadable(executable),
+        tostring(vim.uv.fs_stat(executable) ~= nil)
+      )
+    )
+    local zip = run_powershell_async(
+      [[
+      $ErrorActionPreference = 'Stop'
+      Add-Type -AssemblyName System.IO.Compression.FileSystem
+      $zip = [IO.Compression.ZipFile]::OpenRead($env:SQLSERVER_NVIM_DOWNLOAD_ARCHIVE)
+      try {
+        $entries = @($zip.Entries | Where-Object { $_.Name -eq 'MicrosoftSqlToolsServiceLayer.exe' })
+        Write-Output ('ZIP entries=' + $zip.Entries.Count)
+        $entries | ForEach-Object { Write-Output ('ZIP executable=' + $_.FullName) }
+      } finally {
+        $zip.Dispose()
+      }
+    ]],
+      { SQLSERVER_NVIM_DOWNLOAD_ARCHIVE = archive }
+    )
+    io.stderr:write(
+      ("INSTALL PROBE zip exit=%d stdout=%q stderr=%q\n"):format(zip.code, zip.stdout or "", zip.stderr or "")
+    )
+    io.stderr:flush()
   end
   remove(archive)
   if extract.code ~= 0 then

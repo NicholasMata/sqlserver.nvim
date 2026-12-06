@@ -142,7 +142,7 @@ jobs:
           git -C $luacov checkout b1f9eae400da976b93edb7f94cf5d05f538a0655
           New-Item -ItemType Directory -Force "$env:GITHUB_WORKSPACE\coverage" | Out-Null
 
-      - name: Run platform integration tests with coverage
+      - name: Compare Windows installer paths with coverage
         shell: pwsh
         run: |
           $root = "$env:GITHUB_WORKSPACE\.tests"
@@ -153,7 +153,14 @@ jobs:
           $env:SQLSERVER_TEST_SUITE = "platform"
           $env:SQLSERVER_COVERAGE = "1"
           $env:LUACOV_CONFIG = "$env:GITHUB_WORKSPACE\.luacov"
+          $env:SQLSERVER_DIAG_PLAIN_PATH = "1"
           nvim --headless --clean -u tests/minimal-init.lua -c "lua MiniTest.run()"
+          $plain = $LASTEXITCODE
+          $env:SQLSERVER_DIAG_PLAIN_PATH = "0"
+          nvim --headless --clean -u tests/minimal-init.lua -c "lua MiniTest.run()"
+          $original = $LASTEXITCODE
+          Write-Output "INSTALL PROBE results plain=$plain original=$original"
+          if ($plain -ne 0 -or $original -ne 0) { exit 1 }
 
       - name: Upload coverage statistics
         if: always()
