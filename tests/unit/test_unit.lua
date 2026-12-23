@@ -33,7 +33,7 @@ local modules = {
   "result_filetype_spec",
   "result_column_navigation_spec",
   "result_selection_spec",
-  "result_html_spec",
+  "result_clipboard_spec",
   "clipboard_spec",
   "result_export_view_spec",
   "export_lifecycle_spec",

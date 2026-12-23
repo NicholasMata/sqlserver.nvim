@@ -233,13 +233,12 @@ enabled, result values remain checked while the column header is excluded.
 | Normal | `<keymap_prefix>V` | `InspectCellBuffer` | Open the selected cell in a regular read-only buffer |
 | Normal | — | `InspectCellXml` / `InspectCellJson` | Inspect with an explicit XML or JSON filetype |
 | Normal | `K` | — | Inspect the current column's SQL type and metadata |
-| Normal | `<keymap_prefix>y` | `CopyResults` | Copy the current result set as HTML with headers |
-| Normal | `yic` | `CopyResults` | Copy the current result set as HTML with column headers |
-| `CopyResultCell` | Yank the complete value under the cursor |
+| Normal | `<keymap_prefix>y` | `CopyResults` | Copy the current result set with headers as HTML and TSV |
+| Normal | `yic` | `CopyResultCell` | Yank the complete value under the cursor |
 | Normal | `<keymap_prefix>d` | `RemoveResult` | Remove the current result after confirmation |
 | Normal | `<keymap_prefix>s` | `ExportQueryResults` | Export the complete result set |
 | Visual | `<keymap_prefix>s` | `ExportQueryResults` | Export the selected rows and columns |
-| Visual | `<keymap_prefix>y` | — | Copy the selected cells as a rich HTML table |
+| Visual | `<keymap_prefix>y` | — | Copy the selected cells with headers as HTML and TSV |
 | Normal | `vic` | — | Select the current cell's rendered contents |
 
 Normal-mode cell motions accept Vim counts, keep the current column while
@@ -381,10 +380,20 @@ can be disabled with `results.sticky_header = false`.
 ### Copying and exporting
 
 In a result grid, run `:SQLServer CopyResults` or press `<keymap_prefix>y`
-in Normal mode to copy the current result set as a rich HTML table with
-column headers. In Visual mode, the same mapping copies only the selected
-cells and their headers. Both use the stored cell values, even when the
-grid clips the displayed text. Linux requires `wl-copy` or `xclip`.
+in Normal mode to copy the current result set. In Visual mode, the same
+mapping copies only the selected cells. Both include column headers and
+use stored values even when the grid clips the displayed text.
+
+One clipboard item contains a rich HTML table and plain text with
+tab-separated values (TSV). The receiving app chooses the format.
+Use **Paste as plain text** in a rich-text prompt to request TSV.
+Fields containing tabs, quotes, or line breaks are enclosed in double
+quotes, with embedded quotes doubled.
+
+macOS and Windows use the system clipboard directly. On Linux, install
+and start [CopyQ](https://copyq.readthedocs.io/en/latest/scripting-api.html#copy)
+for both formats. Without CopyQ installed, `wl-copy` or `xclip` copies
+TSV only. The notification reports which formats were copied.
 
 If the grid shows only the first `results.max_rows` rows, CopyResults reads
 the rest from SQL Tools Service without rerunning SQL. If a later execution
@@ -549,6 +558,7 @@ scope, screenshot, and configuration.
 | `NextExecution` | Display the next retained execution |
 | `PreviousExecution` | Display the previous retained execution |
 | `RemoveResult` | Remove the current result set and any execution it leaves empty |
+| `CopyResults` | Copy the current result set with headers as HTML and TSV |
 | `CopyResultCell` | Copy the complete value under the cursor from a result set |
 | `BackupDatabase` | Insert a database backup command |
 | `RestoreDatabase` | Insert a database restore command |

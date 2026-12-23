@@ -13,9 +13,11 @@ later releases.
 
 ### Added
 
-- Copy the current result set with column headers as an HTML table using
-  `:SQLServer CopyResults` or Normal-mode `<keymap_prefix>y`. This includes
-  rows beyond the grid's display limit when available from SQL Tools Service.
+- Copy the current result set with `:SQLServer CopyResults` or Normal-mode
+  `<keymap_prefix>y`, including cached rows beyond the grid's display limit.
+  Visual mode copies the selection. Both include headers and offer HTML and
+  plain-text TSV together on macOS, Windows, and Linux with CopyQ. Linux
+  users with only `wl-copy` or `xclip` now get TSV only.
 
 - Group Job and Alert Properties in compact windows beside Object Explorer.
   Show the alert trigger, response, and activity first, with `d` to reveal

@@ -60,7 +60,7 @@ execution while keeping protocol, workspace, result, and UI concerns separate.
 - Inspect any retained result cell in a read-only float or regular buffer, with XML/JSON
   filetypes, configured formatting, and exact original-value copying.
 - Open CSV, JSON, and XML exports as editable buffers, or save Excel `.xlsx`.
-- Copy whole result sets or selected ranges as rich HTML tables for apps such as Teams.
+- Copy result sets or selections with headers as both HTML and plain-text TSV.
 - Display workspace state and result-history position in a configurable winbar.
 
 Switching from `mssql.nvim` requires configuration and workflow changes. See

@@ -2,7 +2,7 @@ local renderer = require("sqlserver.results.ui.renderer")
 local sticky_header = require("sqlserver.results.ui.sticky_header")
 local column_info = require("sqlserver.results.ui.column_info")
 local result_selection = require("sqlserver.results.selection")
-local result_html = require("sqlserver.results.html")
+local result_clipboard = require("sqlserver.results.clipboard")
 local clipboard = require("sqlserver.platform.clipboard")
 local result_winbar = require("sqlserver.results.ui.winbar")
 local result_source = require("sqlserver.results.ui.source")
@@ -608,7 +608,7 @@ function M.visual_selection()
   )
 end
 
-function M.copy_as_html_async(selection_only, fetch_rows)
+function M.copy_results_async(selection_only, fetch_rows)
   local bufnr = vim.api.nvim_get_current_buf()
   local session = result_sessions[bufnr]
   if not session or session.plan then
@@ -622,15 +622,15 @@ function M.copy_as_html_async(selection_only, fetch_rows)
       return false, err
     end
   end
-  local html, copied = result_html.render_async(session.result_set, selection, fetch_rows)
+  local copied = result_clipboard.render_async(session.result_set, selection, fetch_rows)
   if result_sessions[bufnr] ~= session then
     return false, "The query result is no longer available"
   end
-  local ok, clipboard_error = clipboard.copy_html(html)
+  local ok, clipboard_error, formats = clipboard.copy_results(copied)
   if not ok then
     return false, clipboard_error
   end
-  return true, nil, copied
+  return true, nil, { rows = copied.rows, columns = copied.columns, formats = formats }
 end
 
 local function select_execution(offset, open_results_in)

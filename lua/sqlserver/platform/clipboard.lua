@@ -25,49 +25,78 @@ function M.cf_html(fragment)
   return header_template:format(start_html, end_html, start_fragment, end_fragment) .. html
 end
 
+-- Keep data out of command arguments, including large tables and quoted SQL.
+local mac_script = [[
+  ObjC.import("AppKit")
+  const data = $.NSFileHandle.fileHandleWithStandardInput.readDataToEndOfFile
+  const result = $.NSJSONSerialization.JSONObjectWithDataOptionsError(data, 0, null)
+  const item = $.NSPasteboardItem.alloc.init
+  if (!item.setStringForType(result.objectForKey("html"), $.NSPasteboardTypeHTML) ||
+      !item.setStringForType(result.objectForKey("tsv"), $.NSPasteboardTypeString))
+    throw Error("Could not prepare clipboard formats")
+  const board = $.NSPasteboard.generalPasteboard
+  board.clearContents
+  if (!board.writeObjects($.NSArray.arrayWithObject(item))) throw Error("Could not copy results")
+]]
+
+local windows_script = [[
+  $ErrorActionPreference = "Stop"
+  Add-Type -AssemblyName System.Windows.Forms
+  [Console]::InputEncoding = [Text.Encoding]::UTF8
+  $result = [Console]::In.ReadToEnd() | ConvertFrom-Json
+  $item = New-Object System.Windows.Forms.DataObject
+  $item.SetData([Windows.Forms.DataFormats]::Html, $false, $result.html)
+  $item.SetData([Windows.Forms.DataFormats]::UnicodeText, $false, $result.tsv)
+  [Windows.Forms.Clipboard]::SetDataObject($item, $true)
+]]
+
+local copyq_script = [[
+  var result = JSON.parse(str(input()))
+  copy(mimeHtml, result.html, mimeText, result.tsv)
+]]
+
 local function provider(system_name)
   if system_name == "Darwin" then
-    -- Read HTML from stdin so large result sets do not exceed ARG_MAX.
-    local script = [[
-      ObjC.import("AppKit")
-      const data = $.NSFileHandle.fileHandleWithStandardInput.readDataToEndOfFile
-      const board = $.NSPasteboard.generalPasteboard
-      board.clearContents
-      if (!board.setDataForType(data, $.NSPasteboardTypeHTML)) throw Error("Could not copy HTML")
-    ]]
-    return { command = { "osascript", "-l", "JavaScript", "-e", script } }
+    return { "osascript", "-l", "JavaScript", "-e", mac_script }
   end
   if system_name == "Windows_NT" then
-    local script = table.concat({
-      "Add-Type -AssemblyName System.Windows.Forms;",
-      "$html = [Console]::In.ReadToEnd();",
-      "[System.Windows.Forms.Clipboard]::SetText($html, [System.Windows.Forms.TextDataFormat]::Html)",
-    }, " ")
-    return { command = { "powershell.exe", "-NoProfile", "-STA", "-Command", script }, cf_html = true }
+    return { "powershell.exe", "-NoProfile", "-STA", "-Command", windows_script }
   end
+  if vim.fn.executable("copyq") == 1 then
+    return { "copyq", "eval", copyq_script }
+  end
+  -- These single-format tools would overwrite the first format on a second write.
   if vim.fn.executable("wl-copy") == 1 then
-    return { command = { "wl-copy", "--type", "text/html" } }
+    return { "wl-copy", "--type", "text/plain;charset=utf-8" }, true
   end
   if vim.fn.executable("xclip") == 1 then
-    return { command = { "xclip", "-selection", "clipboard", "-t", "text/html" } }
+    return { "xclip", "-selection", "clipboard", "-t", "UTF8_STRING" }, true
   end
 end
 
----@param html string
+---@param payload { html: string, tsv: string }
 ---@return boolean
 ---@return string? error
-function M.copy_html(html)
-  local selected = provider(vim.uv.os_uname().sysname)
-  if not selected then
-    return false, "Rich HTML clipboard support requires wl-copy or xclip on Linux"
+---@return string? formats
+function M.copy_results(payload)
+  local system_name = vim.uv.os_uname().sysname
+  local command, plain_only = provider(system_name)
+  if not command then
+    return false, "Install and start CopyQ for HTML and TSV, or install wl-copy or xclip for TSV only"
   end
-  local contents = selected.cf_html and M.cf_html(html) or html
-  local result = vim.system(selected.command, { text = true, stdin = contents }):wait()
+  local contents = payload.tsv
+  if not plain_only then
+    contents = vim.json.encode({
+      html = system_name == "Windows_NT" and M.cf_html(payload.html) or payload.html,
+      tsv = payload.tsv,
+    })
+  end
+  local result = vim.system(command, { text = true, stdin = contents }):wait()
   if result.code ~= 0 then
     local detail = result.stderr and vim.trim(result.stderr) or ""
     return false, detail ~= "" and detail or "The system clipboard command failed"
   end
-  return true
+  return true, nil, plain_only and "TSV only (use CopyQ for HTML)" or "HTML and TSV"
 end
 
 return M
