@@ -225,7 +225,7 @@ function M.create(bufnr, client, timeouts)
       if result and type(result.errorMessage) == "string" then
         error(connection_profiles.failure(result.errorMessage, connection), 0)
       end
-      return result
+      return utils.remove_lsp_nulls(result)
     end,
 
     disconnect_async = function()

@@ -133,6 +133,7 @@ function M.enable(opts, callbacks)
         end
       end,
       ["connection/connectionchanged"] = function(_, result)
+        result = utils.remove_lsp_nulls(result)
         if result and result.ownerUri and callbacks.on_connection_changed then
           callbacks.on_connection_changed(result)
         end

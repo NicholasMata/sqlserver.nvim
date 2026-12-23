@@ -3,6 +3,32 @@ local utils = require("sqlserver.utils")
 
 local T = MiniTest.new_set()
 
+T["Connection completion normalizes integrated authentication nulls"] = function()
+  local original_request = utils.lsp_request_async
+  local original_wait = utils.wait_for_notification_async
+  utils.lsp_request_async = function()
+    return {}
+  end
+  utils.wait_for_notification_async = function()
+    return vim.json.decode([[
+      {"connectionId":"integrated","connectionSummary":{"userName":null,"serverName":"localhost","databaseName":"master"},"serverInfo":null,"errorMessage":null}
+    ]])
+  end
+  local ok, result = pcall(function()
+    return query_backend.create(0, {}).connect_async({
+      connection = { options = { authenticationType = "Integrated", server = "localhost" } },
+    })
+  end)
+  utils.lsp_request_async = original_request
+  utils.wait_for_notification_async = original_wait
+  assert(ok, result)
+  assert(result.connectionSummary.userName == nil, "JSON null must not enter the workspace identity")
+  assert(result.serverInfo == nil)
+  assert(result.connectionId == "integrated")
+  assert(result.connectionSummary.serverName == "localhost")
+  assert(result.connectionSummary.databaseName == "master")
+end
+
 T["Query backend should translate execution scopes"] = require("tests.helpers").async(function()
   local original_request = utils.lsp_request_async
   local original_wait = utils.wait_for_notification_async

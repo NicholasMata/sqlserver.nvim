@@ -59,6 +59,16 @@ T["SQL Tools Service adapter should isolate LSP callbacks"] = require("tests.hel
   config.handlers["connection/connectionchanged"](nil, { ownerUri = "file:///query.sql" })
   assert(connection_change.ownerUri == "file:///query.sql")
 
+  config.handlers["connection/connectionchanged"](
+    nil,
+    vim.json.decode([[
+    {"ownerUri":"file:///query.sql","connection":{"userName":null,"serverName":"localhost","databaseName":"master"}}
+  ]])
+  )
+  assert(connection_change.connection.userName == nil, "JSON null must not enter the workspace identity")
+  assert(connection_change.connection.serverName == "localhost")
+  assert(connection_change.connection.databaseName == "master")
+
   config.handlers["query/message"](nil, {
     ownerUri = "file:///query.sql",
     message = {
