@@ -1,5 +1,6 @@
 local utils = require("sqlserver.utils")
 local constants = require("sqlserver.adapters.sql_tools_service.constants")
+local connection_metadata = require("sqlserver.adapters.sql_tools_service.connection_metadata")
 
 local M = {}
 
@@ -133,7 +134,7 @@ function M.enable(opts, callbacks)
         end
       end,
       ["connection/connectionchanged"] = function(_, result)
-        result = utils.remove_lsp_nulls(result)
+        result = connection_metadata.normalize_change(result)
         if result and result.ownerUri and callbacks.on_connection_changed then
           callbacks.on_connection_changed(result)
         end
