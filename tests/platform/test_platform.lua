@@ -72,10 +72,10 @@ T["managed SQL Tools Service installs from special-character paths"] = helpers.a
 end, 240000)
 
 if vim.uv.os_uname().sysname == "Windows_NT" then
-  T["Windows prepares one clipboard object with HTML and Unicode text"] = function()
+  T["Windows prepares one clipboard object with HTML and Unicode text"] = helpers.async(function()
     local system = vim.system
     -- Inspect the real WinForms object without replacing the user's clipboard.
-    vim.system = function(command, opts)
+    vim.system = function(command, opts, on_exit)
       local script, count = command[#command]:gsub(
         "%[Windows%.Forms%.Clipboard%]::SetDataObject[^\n]+",
         [[
@@ -86,16 +86,16 @@ if vim.uv.os_uname().sysname == "Windows_NT" then
       )
       assert(count == 1)
       command[#command] = script
-      return system(command, opts)
+      return system(command, opts, on_exit)
     end
-    local ran, ok, err = pcall(require("sqlserver.platform.clipboard").copy_results, {
+    local ran, ok, err = pcall(require("sqlserver.platform.clipboard").copy_results_async, {
       html = "<table><tr><td>Montréal</td></tr></table>",
       tsv = "City\nMontréal",
-    })
+    }, 10000)
     vim.system = system
     assert(ran, ok)
     assert(ok, err)
-  end
+  end)
 end
 
 return T

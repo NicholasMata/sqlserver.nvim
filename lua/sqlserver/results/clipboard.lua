@@ -1,5 +1,7 @@
 local result_model = require("sqlserver.results.result_set")
+local utils = require("sqlserver.utils")
 local M = {}
+local render_slice_ns = 16 * 1000000
 
 local function escape_html(value)
   return tostring(value or "")
@@ -45,12 +47,18 @@ function M.render_async(result_set, selection, fetch_rows)
   append_row(result_set.columns, true)
   html[#html + 1] = "</thead><tbody>"
   local count = 0
+  local started = vim.uv.hrtime()
   local function append_rows(rows)
     local first = selection and selection.row_start + 1 or 1
     local last = selection and selection.row_end + 1 or #rows
     for row = first, last do
       append_row(rows[row], false)
       count = count + 1
+      -- Let Neovim handle input while formatting large cached grids.
+      if count % 100 == 0 and vim.uv.hrtime() - started >= render_slice_ns and coroutine.running() then
+        utils.wait_for_schedule_async()
+        started = vim.uv.hrtime()
+      end
     end
   end
 

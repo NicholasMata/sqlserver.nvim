@@ -20,6 +20,8 @@ later releases.
   selection. All three include headers and offer HTML and
   plain-text TSV together on macOS, Windows, and Linux with CopyQ. Linux
   users with only `wl-copy` or `xclip` now get TSV only.
+- Run clipboard writes asynchronously and report failed or interrupted
+  copies. Set `timeouts.clipboard` to adjust the 10-second write timeout.
 
 - Group Job and Alert Properties in compact windows beside Object Explorer.
   Show the alert trigger, response, and activity first, with `d` to reveal

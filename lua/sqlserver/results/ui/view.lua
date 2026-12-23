@@ -619,8 +619,7 @@ local function execution_results(execution)
   return results
 end
 
----@param scope "selection"|"result"|"execution"
-function M.copy_results_async(scope, fetch_rows)
+local function copy_results_async(scope, fetch_rows, timeout)
   local bufnr = vim.api.nvim_get_current_buf()
   local session = result_sessions[bufnr]
   if not session or session.plan then
@@ -648,13 +647,34 @@ function M.copy_results_async(scope, fetch_rows)
   if result_sessions[bufnr] ~= session then
     return false, "The query result is no longer available"
   end
-  local ok, clipboard_error, formats = clipboard.copy_results(copied)
+  local ok, clipboard_error, formats = clipboard.copy_results_async(copied, timeout)
   if not ok then
     return false, clipboard_error
   end
   return true,
     nil,
     { rows = copied.rows, columns = copied.columns, result_sets = copied.result_sets, formats = formats }
+end
+
+local copying = false
+
+---@param scope "selection"|"result"|"execution"
+---@param timeout? integer|false
+function M.copy_results_async(scope, fetch_rows, timeout)
+  if copying then
+    return false, "A result copy is already in progress"
+  end
+  copying = true
+  local completed, ok, err, copied = pcall(copy_results_async, scope, fetch_rows, timeout)
+  copying = false
+  if not completed then
+    local reason = tostring(ok)
+    if reason:find("memory", 1, true) or reason:find("overflow", 1, true) then
+      return false, "The results may be too large to copy. Try copying fewer rows or exporting the results."
+    end
+    return false, "Could not prepare results for copying. " .. reason
+  end
+  return ok, err, copied
 end
 
 local function select_execution(offset, open_results_in)

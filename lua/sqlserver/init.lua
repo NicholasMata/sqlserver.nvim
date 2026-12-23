@@ -1070,7 +1070,11 @@ local function copy_results(scope)
   utils.try_resume(coroutine.create(function()
     local info = vim.b.query_result_info
     local workspace = info and workspace_registry.get(info.source_bufnr)
-    local ok, err, copied = query_results.copy_results_async(scope, workspace and workspace.fetch_result_rows_async)
+    local ok, err, copied = query_results.copy_results_async(
+      scope,
+      workspace and workspace.fetch_result_rows_async,
+      plugin_opts.timeouts.clipboard
+    )
     if not ok then
       utils.log_error(err)
       return

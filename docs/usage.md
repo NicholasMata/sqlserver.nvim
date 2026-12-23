@@ -406,7 +406,15 @@ TSV only. The notification reports which formats were copied.
 When a result exceeds `results.max_rows`, both commands read the remaining
 rows from SQL Tools Service without rerunning SQL. If any required rows
 are unavailable, the entire copy stops and leaves the clipboard unchanged.
-Large tables must fit in memory and on the system clipboard.
+The clipboard helper runs asynchronously. Wait for the copy notification
+before pasting or starting another result copy. The default write timeout
+is 10 seconds. Set `timeouts.clipboard` in milliseconds or use `false` to
+disable it. The timeout starts after formatting.
+
+There is no plugin size limit. Both formats must fit in memory and on
+the system clipboard. If a write fails or times out, the previous
+clipboard contents may already have changed. For very large results,
+select fewer rows or use `:SQLServer ExportQueryResults`.
 
 CSV, JSON, and XML exports open as modified, unsaved buffers. Edit them if
 needed and use Neovim's normal `:write` command to save them. Binary Excel

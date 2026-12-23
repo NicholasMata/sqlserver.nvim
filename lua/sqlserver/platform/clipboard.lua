@@ -1,3 +1,4 @@
+local utils = require("sqlserver.utils")
 local M = {}
 
 local start_marker = "<!--StartFragment-->"
@@ -74,11 +75,74 @@ local function provider(system_name)
   end
 end
 
+local function encode(payload, system_name)
+  return vim.json.encode({
+    html = system_name == "Windows_NT" and M.cf_html(payload.html) or payload.html,
+    tsv = payload.tsv,
+  })
+end
+
+local function write_async(command, contents, timeout)
+  local co = coroutine.running()
+  local timer
+  local finished = false
+  local function finish(result)
+    if finished then
+      return
+    end
+    finished = true
+    if timer and not timer:is_closing() then
+      timer:close()
+    end
+    utils.try_resume(co, result)
+  end
+
+  -- Provider diagnostics may contain query data. Keep them out of :messages.
+  local started, process = pcall(vim.system, command, {
+    stdin = contents,
+    stdout = false,
+    stderr = false,
+  }, vim.schedule_wrap(finish))
+  if not started then
+    return false, "Could not start " .. command[1] .. ". Check that it is installed and executable."
+  end
+  if timeout then
+    -- Bound the wait even when a helper ignores SIGTERM or never calls back.
+    timer = vim.defer_fn(function()
+      if not finished then
+        pcall(process.kill, process, 9)
+        finish(nil)
+      end
+    end, timeout)
+  end
+  local result = coroutine.yield()
+  if not result then
+    return false,
+      ("Clipboard write timed out after %d ms. Increase timeouts.clipboard or export the results."):format(timeout)
+  end
+  if result.signal and result.signal ~= 0 then
+    return false,
+      ("%s was terminated by signal %d. Try copying fewer rows or exporting the results."):format(
+        command[1],
+        result.signal
+      )
+  end
+  if result.code ~= 0 then
+    return false,
+      ("%s failed to copy results (exit %d). Check the clipboard provider, copy fewer rows, or export the results."):format(
+        command[1],
+        result.code
+      )
+  end
+  return true
+end
+
 ---@param payload { html: string, tsv: string }
+---@param timeout integer|false
 ---@return boolean
 ---@return string? error
 ---@return string? formats
-function M.copy_results(payload)
+function M.copy_results_async(payload, timeout)
   local system_name = vim.uv.os_uname().sysname
   local command, plain_only = provider(system_name)
   if not command then
@@ -86,15 +150,15 @@ function M.copy_results(payload)
   end
   local contents = payload.tsv
   if not plain_only then
-    contents = vim.json.encode({
-      html = system_name == "Windows_NT" and M.cf_html(payload.html) or payload.html,
-      tsv = payload.tsv,
-    })
+    local ok, encoded = pcall(encode, payload, system_name)
+    if not ok then
+      return false, "Could not encode the clipboard data. Try copying fewer rows or exporting the results."
+    end
+    contents = encoded
   end
-  local result = vim.system(command, { text = true, stdin = contents }):wait()
-  if result.code ~= 0 then
-    local detail = result.stderr and vim.trim(result.stderr) or ""
-    return false, detail ~= "" and detail or "The system clipboard command failed"
+  local ok, err = write_async(command, contents, timeout)
+  if not ok then
+    return false, err
   end
   return true, nil, plain_only and "TSV only (use CopyQ for HTML)" or "HTML and TSV"
 end

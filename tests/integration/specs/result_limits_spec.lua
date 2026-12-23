@@ -34,9 +34,9 @@ OPTION (MAXRECURSION 0);
 
   vim.api.nvim_set_current_buf(result_buffer)
   local clipboard = require("sqlserver.platform.clipboard")
-  local original_copy = clipboard.copy_results
+  local original_copy = clipboard.copy_results_async
   local copied
-  clipboard.copy_results = function(payload)
+  clipboard.copy_results_async = function(payload)
     copied = payload
     return true, nil, "HTML and TSV"
   end
@@ -57,7 +57,7 @@ OPTION (MAXRECURSION 0);
       "CopyResults did not reach the clipboard"
     )
   end)
-  clipboard.copy_results = original_copy
+  clipboard.copy_results_async = original_copy
   assert(ok, copy_error)
   assert(copied.html:find("<th>Value</th><th>WideValue</th>", 1, true))
   local lines = vim.split(copied.tsv, "\n")

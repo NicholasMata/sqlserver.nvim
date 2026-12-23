@@ -44,14 +44,14 @@ SELECT * FROM TestDbA.dbo.Person WHERE ID = 2;
   sqlserver.next_result()
   assert(vim.api.nvim_get_current_buf() == buffers[2])
   local clipboard = require("sqlserver.platform.clipboard")
-  local original_copy = clipboard.copy_results
+  local original_copy = clipboard.copy_results_async
   local writes = {}
-  clipboard.copy_results = function(payload)
+  clipboard.copy_results_async = function(payload)
     writes[#writes + 1] = payload
     return true, nil, "HTML and TSV"
   end
   local ok, err = pcall(vim.cmd, "SQLServer CopyExecutionResults")
-  clipboard.copy_results = original_copy
+  clipboard.copy_results_async = original_copy
   assert(ok, err)
   assert(#writes == 1 and writes[1].result_sets == 2)
   assert(writes[1].html:match("<h3>Result Set 1</h3><table>.-Bob.-</table><h3>Result Set 2</h3><table>.-Amy"))
