@@ -27,13 +27,15 @@ end
 
 local function provider(system_name)
   if system_name == "Darwin" then
-    local script = table.concat({
-      "on run argv",
-      "set htmlContent to item 1 of argv",
-      "set the clipboard to {«class HTML»:htmlContent}",
-      "end run",
-    }, "\n")
-    return { command = { "osascript", "-e", script }, argument = true }
+    -- Read HTML from stdin so large result sets do not exceed ARG_MAX.
+    local script = [[
+      ObjC.import("AppKit")
+      const data = $.NSFileHandle.fileHandleWithStandardInput.readDataToEndOfFile
+      const board = $.NSPasteboard.generalPasteboard
+      board.clearContents
+      if (!board.setDataForType(data, $.NSPasteboardTypeHTML)) throw Error("Could not copy HTML")
+    ]]
+    return { command = { "osascript", "-l", "JavaScript", "-e", script } }
   end
   if system_name == "Windows_NT" then
     local script = table.concat({
@@ -60,14 +62,7 @@ function M.copy_html(html)
     return false, "Rich HTML clipboard support requires wl-copy or xclip on Linux"
   end
   local contents = selected.cf_html and M.cf_html(html) or html
-  local command = vim.deepcopy(selected.command)
-  local opts = { text = true }
-  if selected.argument then
-    command[#command + 1] = contents
-  else
-    opts.stdin = contents
-  end
-  local result = vim.system(command, opts):wait()
+  local result = vim.system(selected.command, { text = true, stdin = contents }):wait()
   if result.code ~= 0 then
     local detail = result.stderr and vim.trim(result.stderr) or ""
     return false, detail ~= "" and detail or "The system clipboard command failed"

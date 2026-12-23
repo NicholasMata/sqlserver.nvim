@@ -1066,6 +1066,20 @@ local function choose_plan_async()
   })
 end
 
+local function copy_results(selection_only)
+  utils.try_resume(coroutine.create(function()
+    local info = vim.b.query_result_info
+    local workspace = info and workspace_registry.get(info.source_bufnr)
+    local ok, err, copied =
+      query_results.copy_as_html_async(selection_only, workspace and workspace.fetch_result_rows_async)
+    if not ok then
+      utils.log_error(err)
+      return
+    end
+    utils.log_info(("Copied %d rows × %d columns as HTML"):format(copied.rows, copied.columns))
+  end))
+end
+
 local command_handlers
 command_handlers = {
   estimated_plan = function(opts)
@@ -1462,13 +1476,12 @@ command_handlers = {
     end
   end,
 
+  copy_results = function()
+    copy_results(false)
+  end,
+
   copy_result_selection = function()
-    local ok, err, copied = query_results.copy_selection_as_html()
-    if not ok then
-      utils.log_error(err)
-      return
-    end
-    utils.log_info(("Copied %d rows × %d columns as HTML"):format(copied.rows, copied.columns))
+    copy_results(true)
   end,
 
   show_query = function()

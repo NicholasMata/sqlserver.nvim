@@ -204,7 +204,13 @@ function M.create(bufnr, client, timeouts)
 
   return {
     owner_uri = owner_uri,
-    fetch_result_rows_async = M.get_result_rows_async,
+    fetch_result_rows_async = function(locator, columns)
+      local query_id = locator._sqlserver_query_id
+      if query_id and query_id ~= active_query_id then
+        error("These query results are no longer available for copying", 0)
+      end
+      return M.get_result_rows_async(locator, columns)
+    end,
 
     connect_async = function(connect_params)
       connect_params.ownerUri = owner_uri

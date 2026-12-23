@@ -85,7 +85,7 @@ T["Result filetype should install buffer-local mappings"] = require("tests.helpe
   assert(prefixed_mappings["Next SQL execution"])
   assert(prefixed_mappings["Previous SQL execution"])
   assert(prefixed_mappings["Remove SQL result"])
-  assert(not prefixed_mappings["Copy raw SQL result cell"])
+  assert(vim.fn.maparg("<leader>dy", "n", false, true).desc == "Copy SQL result as HTML")
   local visual_mappings = {}
   for _, mapping in ipairs(vim.api.nvim_buf_get_keymap(result_buffer, "x")) do
     visual_mappings[mapping.desc] = true

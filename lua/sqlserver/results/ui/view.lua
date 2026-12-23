@@ -608,22 +608,29 @@ function M.visual_selection()
   )
 end
 
-function M.copy_selection_as_html()
-  local session = result_sessions[vim.api.nvim_get_current_buf()]
-  if not session then
-    return false, "Go to a query result buffer to copy a selection"
+function M.copy_as_html_async(selection_only, fetch_rows)
+  local bufnr = vim.api.nvim_get_current_buf()
+  local session = result_sessions[bufnr]
+  if not session or session.plan then
+    return false, "Go to a query result buffer to copy results"
   end
-  local selection, selection_error = M.visual_selection()
-  if not selection then
-    return false, selection_error
+  local selection
+  if selection_only then
+    local err
+    selection, err = M.visual_selection()
+    if not selection then
+      return false, err
+    end
   end
-  local ok, clipboard_error = clipboard.copy_html(result_html.render(session.result_set, selection))
+  local html, copied = result_html.render_async(session.result_set, selection, fetch_rows)
+  if result_sessions[bufnr] ~= session then
+    return false, "The query result is no longer available"
+  end
+  local ok, clipboard_error = clipboard.copy_html(html)
   if not ok then
     return false, clipboard_error
   end
-  local rows = selection.row_end - selection.row_start + 1
-  local columns = selection.column_end - selection.column_start + 1
-  return true, nil, { rows = rows, columns = columns }
+  return true, nil, copied
 end
 
 local function select_execution(offset, open_results_in)

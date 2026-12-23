@@ -13,6 +13,10 @@ later releases.
 
 ### Added
 
+- Copy the current result set with column headers as an HTML table using
+  `:SQLServer CopyResults` or Normal-mode `<keymap_prefix>y`. This includes
+  rows beyond the grid's display limit when available from SQL Tools Service.
+
 - Group Job and Alert Properties in compact windows beside Object Explorer.
   Show the alert trigger, response, and activity first, with `d` to reveal
   more properties.

@@ -14,6 +14,7 @@ WITH Numbers AS (
 )
 SELECT Value, REPLICATE(N'x', 120) AS WideValue
 FROM Numbers
+ORDER BY Value
 OPTION (MAXRECURSION 0);
 ]]
   vim.api.nvim_buf_set_lines(query_buffer, 0, -1, false, vim.split(query, "\n"))
@@ -30,6 +31,38 @@ OPTION (MAXRECURSION 0);
   local rendered = table.concat(vim.api.nvim_buf_get_lines(result_buffer, 0, -1, false), "\n")
   assert(rendered:find("Showing 1000 of 1050 rows", 1, true), "The configured row limit was not reported")
   assert(rendered:find("…", 1, true), "The configured cell-width limit was not indicated")
+
+  vim.api.nvim_set_current_buf(result_buffer)
+  local clipboard = require("sqlserver.platform.clipboard")
+  local original_copy = clipboard.copy_html
+  local copied
+  clipboard.copy_html = function(html)
+    copied = html
+    return true
+  end
+  local ok, copy_error = pcall(function()
+    vim.cmd("normal! 3GV")
+    local selected, selection_error = require("sqlserver.results.ui.view").copy_as_html_async(true)
+    vim.cmd("normal! \27")
+    assert(selected, selection_error)
+    assert(copied:find("<th>Value</th><th>WideValue</th>", 1, true))
+    assert(copied:find("<td>1</td>", 1, true) and not copied:find("<td>2</td>", 1, true))
+    copied = nil
+    vim.cmd("SQLServer CopyResults")
+    assert(
+      vim.wait(10000, function()
+        return copied ~= nil
+      end),
+      "CopyResults did not reach the clipboard"
+    )
+  end)
+  clipboard.copy_html = original_copy
+  assert(ok, copy_error)
+  assert(copied:find("<th>Value</th><th>WideValue</th>", 1, true))
+  local _, row_count = copied:gsub("<tr>", "")
+  assert(row_count == 1051, "Expected a header and all 1050 rows")
+  assert(copied:find("<td>1050</td><td>" .. string.rep("x", 120) .. "</td>", 1, true))
+  assert(table.concat(vim.api.nvim_buf_get_lines(result_buffer, 0, -1, false), "\n") == rendered)
 
   vim.api.nvim_buf_delete(result_buffer, { force = true })
 end)

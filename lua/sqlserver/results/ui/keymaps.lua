@@ -110,8 +110,6 @@ local function attach_configured(prefix, handlers, bufnr)
     pcall(vim.keymap.del, "x", previous_prefix .. "s", { buffer = bufnr })
     pcall(vim.keymap.del, "x", previous_prefix .. "y", { buffer = bufnr })
   end
-  -- Remove the pre-1.0 raw-cell mapping when reconfiguring an existing buffer.
-  pcall(vim.keymap.del, "n", prefix .. "y", { buffer = bufnr })
 
   local mappings = {
     { "n", handlers.next_execution, "Next SQL execution" },
@@ -122,6 +120,7 @@ local function attach_configured(prefix, handlers, bufnr)
   if is_plan then
     table.insert(mappings, { "s", handlers.export_plan, "Export SQL execution plan" })
   else
+    table.insert(mappings, { "y", handlers.copy_results, "Copy SQL result as HTML" })
     table.insert(mappings, { "v", handlers.inspect_result_cell, "Inspect SQL result cell" })
     table.insert(mappings, { "V", handlers.inspect_result_cell_buffer, "Open SQL result cell in buffer" })
     table.insert(mappings, { "s", handlers.export_query_results, "Export SQL result" })
@@ -173,6 +172,7 @@ end
 
 function M.which_key_items(handlers)
   return {
+    { "y", handlers.copy_results, desc = "Copy Results as HTML" },
     { "v", handlers.inspect_result_cell, desc = "Inspect Cell" },
     { "V", handlers.inspect_result_cell_buffer, desc = "Open Cell in Buffer" },
     { "s", handlers.export_query_results, desc = "Export Query Result", icon = { icon = "", color = "green" } },

@@ -233,7 +233,9 @@ enabled, result values remain checked while the column header is excluded.
 | Normal | `<keymap_prefix>V` | `InspectCellBuffer` | Open the selected cell in a regular read-only buffer |
 | Normal | — | `InspectCellXml` / `InspectCellJson` | Inspect with an explicit XML or JSON filetype |
 | Normal | `K` | — | Inspect the current column's SQL type and metadata |
-| Normal | `yic` | `CopyResultCell` | Yank the complete value under the cursor |
+| Normal | `<keymap_prefix>y` | `CopyResults` | Copy the current result set as HTML with headers |
+| Normal | `yic` | `CopyResults` | Copy the current result set as HTML with column headers |
+| `CopyResultCell` | Yank the complete value under the cursor |
 | Normal | `<keymap_prefix>d` | `RemoveResult` | Remove the current result after confirmation |
 | Normal | `<keymap_prefix>s` | `ExportQueryResults` | Export the complete result set |
 | Visual | `<keymap_prefix>s` | `ExportQueryResults` | Export the selected rows and columns |
@@ -378,10 +380,16 @@ can be disabled with `results.sticky_header = false`.
 
 ### Copying and exporting
 
-Copy and export actions use complete underlying cell values rather than
-display-width-truncated text. Rich HTML clipboard copy includes the selected
-headings and uses native macOS and Windows facilities; Linux requires `wl-copy`
-or `xclip`.
+In a result grid, run `:SQLServer CopyResults` or press `<keymap_prefix>y`
+in Normal mode to copy the current result set as a rich HTML table with
+column headers. In Visual mode, the same mapping copies only the selected
+cells and their headers. Both use the stored cell values, even when the
+grid clips the displayed text. Linux requires `wl-copy` or `xclip`.
+
+If the grid shows only the first `results.max_rows` rows, CopyResults reads
+the rest from SQL Tools Service without rerunning SQL. If a later execution
+has replaced those rows, copying stops and leaves the clipboard unchanged.
+Large tables must fit in memory and on the system clipboard.
 
 CSV, JSON, and XML exports open as modified, unsaved buffers. Edit them if
 needed and use Neovim's normal `:write` command to save them. Binary Excel
