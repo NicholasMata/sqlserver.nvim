@@ -42,7 +42,7 @@ OPTION (MAXRECURSION 0);
   end
   local ok, copy_error = pcall(function()
     vim.cmd("normal! 3GV")
-    local selected, selection_error = require("sqlserver.results.ui.view").copy_results_async(true)
+    local selected, selection_error = require("sqlserver.results.ui.view").copy_results_async("selection")
     vim.cmd("normal! \27")
     assert(selected, selection_error)
     assert(copied.html:find("<th>Value</th><th>WideValue</th>", 1, true))

@@ -1,6 +1,6 @@
 local M = {}
 
-local configured_suffixes = { "s", "n", "p", "d", "y", "o", "v", "V" }
+local configured_suffixes = { "s", "n", "p", "d", "y", "Y", "o", "v", "V" }
 local cell_navigation = true
 local configured_prefix
 local configured_handlers
@@ -121,6 +121,7 @@ local function attach_configured(prefix, handlers, bufnr)
     table.insert(mappings, { "s", handlers.export_plan, "Export SQL execution plan" })
   else
     table.insert(mappings, { "y", handlers.copy_results, "Copy SQL result as HTML and TSV" })
+    table.insert(mappings, { "Y", handlers.copy_execution_results, "Copy all SQL execution results as HTML and TSV" })
     table.insert(mappings, { "v", handlers.inspect_result_cell, "Inspect SQL result cell" })
     table.insert(mappings, { "V", handlers.inspect_result_cell_buffer, "Open SQL result cell in buffer" })
     table.insert(mappings, { "s", handlers.export_query_results, "Export SQL result" })
@@ -173,6 +174,7 @@ end
 function M.which_key_items(handlers)
   return {
     { "y", handlers.copy_results, desc = "Copy Results as HTML and TSV" },
+    { "Y", handlers.copy_execution_results, desc = "Copy Execution Results as HTML and TSV" },
     { "v", handlers.inspect_result_cell, desc = "Inspect Cell" },
     { "V", handlers.inspect_result_cell_buffer, desc = "Open Cell in Buffer" },
     { "s", handlers.export_query_results, desc = "Export Query Result", icon = { icon = "", color = "green" } },

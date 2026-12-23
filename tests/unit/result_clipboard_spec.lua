@@ -95,4 +95,24 @@ T["TSV quotes tabs, line breaks and quotes while preserving empty fields"] = fun
   assert(copied.html:find("a&quot;b<br>c", 1, true))
 end
 
+T["Execution copy keeps different headers, empty sets and paged rows in order"] = function()
+  local create = require("sqlserver.results.result_set").create
+  local empty = create({ columns = { "A & B" }, rows = {}, row_count = 0, locator = {} })
+  local paged = create({
+    columns = { "ID", "Note" },
+    rows = { { { display_value = "1" }, { display_value = "<one>" } } },
+    row_count = 2,
+    locator = { batchIndex = 1, resultSetIndex = 0, rowsCount = 1 },
+  })
+  local copied = result_clipboard.render_execution_async({ empty, paged }, function(locator)
+    assert(locator.batchIndex == 1 and locator.resultSetIndex == 0 and locator.rowsStartIndex == 1)
+    return { { { display_value = "2" }, { display_value = "two\nlines" } } }
+  end)
+  assert(copied.rows == 2 and copied.result_sets == 2)
+  assert(copied.tsv == 'Result Set 1\nA & B\n\nResult Set 2\nID\tNote\n1\t<one>\n2\t"two\nlines"')
+  assert(copied.html:find("<h3>Result Set 1</h3><table><thead><tr><th>A &amp; B</th>", 1, true))
+  assert(copied.html:find("</table><h3>Result Set 2</h3><table><thead><tr><th>ID</th><th>Note</th>", 1, true))
+  assert(copied.html:find("<td>two<br>lines</td>", 1, true))
+end
+
 return T

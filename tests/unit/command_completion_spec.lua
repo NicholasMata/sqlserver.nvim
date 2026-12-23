@@ -74,7 +74,7 @@ T["Result buffers retain their own completion candidates"] = function()
   vim.b.query_result_info = {}
   expect_completion("next", { "NextResult", "NextExecution" })
   expect_completion("ex", { "ExportQueryResults" })
-  expect_completion("copy", { "CopyResults", "CopyResultCell" })
+  expect_completion("copy", { "CopyResults", "CopyExecutionResults", "CopyResultCell" })
   expect_completion("connect", {})
 end
 

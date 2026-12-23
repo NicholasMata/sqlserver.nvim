@@ -234,6 +234,7 @@ enabled, result values remain checked while the column header is excluded.
 | Normal | — | `InspectCellXml` / `InspectCellJson` | Inspect with an explicit XML or JSON filetype |
 | Normal | `K` | — | Inspect the current column's SQL type and metadata |
 | Normal | `<keymap_prefix>y` | `CopyResults` | Copy the current result set with headers as HTML and TSV |
+| Normal | `<keymap_prefix>Y` | `CopyExecutionResults` | Copy all result sets from this execution as HTML and TSV |
 | Normal | `yic` | `CopyResultCell` | Yank the complete value under the cursor |
 | Normal | `<keymap_prefix>d` | `RemoveResult` | Remove the current result after confirmation |
 | Normal | `<keymap_prefix>s` | `ExportQueryResults` | Export the complete result set |
@@ -384,7 +385,14 @@ in Normal mode to copy the current result set. In Visual mode, the same
 mapping copies only the selected cells. Both include column headers and
 use stored values even when the grid clips the displayed text.
 
-One clipboard item contains a rich HTML table and plain text with
+To copy every retained result set from the same execution, run
+`:SQLServer CopyExecutionResults` or press `<keymap_prefix>Y` in Normal mode
+from any of its grids. Tables appear in execution order with headings
+such as **Result Set 1** and **Result Set 2**. Each table includes its own
+column headers, even when it has no rows. TSV separates tables with a
+blank line. Removed results, execution plans, and messages are excluded.
+
+One clipboard item contains rich HTML and plain text with
 tab-separated values (TSV). The receiving app chooses the format.
 Use **Paste as plain text** in a rich-text prompt to request TSV.
 Fields containing tabs, quotes, or line breaks are enclosed in double
@@ -395,9 +403,9 @@ and start [CopyQ](https://copyq.readthedocs.io/en/latest/scripting-api.html#copy
 for both formats. Without CopyQ installed, `wl-copy` or `xclip` copies
 TSV only. The notification reports which formats were copied.
 
-If the grid shows only the first `results.max_rows` rows, CopyResults reads
-the rest from SQL Tools Service without rerunning SQL. If a later execution
-has replaced those rows, copying stops and leaves the clipboard unchanged.
+When a result exceeds `results.max_rows`, both commands read the remaining
+rows from SQL Tools Service without rerunning SQL. If any required rows
+are unavailable, the entire copy stops and leaves the clipboard unchanged.
 Large tables must fit in memory and on the system clipboard.
 
 CSV, JSON, and XML exports open as modified, unsaved buffers. Edit them if
@@ -559,6 +567,7 @@ scope, screenshot, and configuration.
 | `PreviousExecution` | Display the previous retained execution |
 | `RemoveResult` | Remove the current result set and any execution it leaves empty |
 | `CopyResults` | Copy the current result set with headers as HTML and TSV |
+| `CopyExecutionResults` | Copy all retained result sets for the current execution as HTML and TSV |
 | `CopyResultCell` | Copy the complete value under the cursor from a result set |
 | `BackupDatabase` | Insert a database backup command |
 | `RestoreDatabase` | Insert a database restore command |

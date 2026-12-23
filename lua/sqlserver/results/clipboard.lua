@@ -68,4 +68,25 @@ function M.render_async(result_set, selection, fetch_rows)
   }
 end
 
+---@param results SqlServerResultSet[]
+---@param fetch_rows? fun(locator: table, columns: SqlServerResultColumn[]): SqlServerResultCell[][]
+function M.render_execution_async(results, fetch_rows)
+  local html, tsv = {}, {}
+  local rows = 0
+  for index, result in ipairs(results) do
+    local table_data = M.render_async(result, nil, fetch_rows)
+    local heading = "Result Set " .. index
+    html[#html + 1] = "<h3>" .. heading .. "</h3>"
+    html[#html + 1] = table_data.html
+    tsv[#tsv + 1] = heading .. "\n" .. table_data.tsv
+    rows = rows + table_data.rows
+  end
+  return {
+    html = table.concat(html),
+    tsv = table.concat(tsv, "\n\n"),
+    rows = rows,
+    result_sets = #results,
+  }
+end
+
 return M

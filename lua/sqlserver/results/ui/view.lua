@@ -608,21 +608,43 @@ function M.visual_selection()
   )
 end
 
-function M.copy_results_async(selection_only, fetch_rows)
+local function execution_results(execution)
+  local results = {}
+  for _, bufnr in ipairs(execution.buffers) do
+    local retained = result_sessions[bufnr]
+    if retained and retained.result_set and vim.api.nvim_buf_is_valid(bufnr) then
+      results[#results + 1] = retained.result_set
+    end
+  end
+  return results
+end
+
+---@param scope "selection"|"result"|"execution"
+function M.copy_results_async(scope, fetch_rows)
   local bufnr = vim.api.nvim_get_current_buf()
   local session = result_sessions[bufnr]
   if not session or session.plan then
     return false, "Go to a query result buffer to copy results"
   end
-  local selection
-  if selection_only then
-    local err
-    selection, err = M.visual_selection()
-    if not selection then
-      return false, err
+  local copied
+  if scope == "execution" then
+    local results = execution_results(session.execution)
+    copied = result_clipboard.render_execution_async(results, fetch_rows)
+    -- A result may have been removed while waiting for another page.
+    if #execution_results(session.execution) ~= #results then
+      return false, "The execution's results changed while copying"
     end
+  else
+    local selection
+    if scope == "selection" then
+      local err
+      selection, err = M.visual_selection()
+      if not selection then
+        return false, err
+      end
+    end
+    copied = result_clipboard.render_async(session.result_set, selection, fetch_rows)
   end
-  local copied = result_clipboard.render_async(session.result_set, selection, fetch_rows)
   if result_sessions[bufnr] ~= session then
     return false, "The query result is no longer available"
   end
@@ -630,7 +652,9 @@ function M.copy_results_async(selection_only, fetch_rows)
   if not ok then
     return false, clipboard_error
   end
-  return true, nil, { rows = copied.rows, columns = copied.columns, formats = formats }
+  return true,
+    nil,
+    { rows = copied.rows, columns = copied.columns, result_sets = copied.result_sets, formats = formats }
 end
 
 local function select_execution(offset, open_results_in)

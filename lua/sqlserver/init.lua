@@ -1066,17 +1066,24 @@ local function choose_plan_async()
   })
 end
 
-local function copy_results(selection_only)
+local function copy_results(scope)
   utils.try_resume(coroutine.create(function()
     local info = vim.b.query_result_info
     local workspace = info and workspace_registry.get(info.source_bufnr)
-    local ok, err, copied =
-      query_results.copy_results_async(selection_only, workspace and workspace.fetch_result_rows_async)
+    local ok, err, copied = query_results.copy_results_async(scope, workspace and workspace.fetch_result_rows_async)
     if not ok then
       utils.log_error(err)
       return
     end
-    utils.log_info(("Copied %d rows × %d columns as %s"):format(copied.rows, copied.columns, copied.formats))
+    local rows = copied.rows .. (copied.rows == 1 and " row" or " rows")
+    local summary
+    if copied.result_sets then
+      local sets = copied.result_sets .. (copied.result_sets == 1 and " result set" or " result sets")
+      summary = sets .. " (" .. rows .. ")"
+    else
+      summary = rows .. " × " .. copied.columns .. (copied.columns == 1 and " column" or " columns")
+    end
+    utils.log_info(("Copied %s as %s"):format(summary, copied.formats))
   end))
 end
 
@@ -1477,11 +1484,15 @@ command_handlers = {
   end,
 
   copy_results = function()
-    copy_results(false)
+    copy_results("result")
+  end,
+
+  copy_execution_results = function()
+    copy_results("execution")
   end,
 
   copy_result_selection = function()
-    copy_results(true)
+    copy_results("selection")
   end,
 
   show_query = function()

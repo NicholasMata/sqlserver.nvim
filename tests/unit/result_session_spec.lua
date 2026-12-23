@@ -167,4 +167,54 @@ T["Result sessions should render completely before presentation"] = require("tes
   view.clear()
 end)
 
+T["Execution copy stays in the active grid's history and never publishes partial results"] = function()
+  view.clear()
+  local source = vim.api.nvim_create_buf(false, true)
+  local opts = options(2, {})
+  local clipboard = require("sqlserver.platform.clipboard")
+  local original_copy = clipboard.copy_results
+  local writes = {}
+  clipboard.copy_results = function(payload)
+    writes[#writes + 1] = payload
+    return true, nil, "HTML and TSV"
+  end
+  local ok, err = pcall(function()
+    local plan = {
+      xml = '<ShowPlanXML xmlns="http://schemas.microsoft.com/sqlserver/2004/07/showplan"><BatchSequence/></ShowPlanXML>',
+      kind = "actual",
+      ordinal = 1,
+      batch_index = 0,
+      result_index = 2,
+    }
+    assert(view.show({ result("first", 1), result("second", 2) }, opts, source, nil, { plan }))
+    local first = vim.api.nvim_get_current_buf()
+    assert(view.show({ result("newer", 1), result("limited", 2, nil, 2) }, opts, source))
+    local complete, failure = pcall(view.copy_results_async, "execution", function()
+      error("Expired cached rows")
+    end)
+    assert(not complete and failure:find("Expired cached rows", 1, true))
+    assert(#writes == 0)
+    local current = vim.api.nvim_get_current_buf()
+    assert(view.next_result())
+    local other = vim.api.nvim_get_current_buf()
+    assert(view.previous_result() and vim.api.nvim_get_current_buf() == current)
+    local published, changed = view.copy_results_async("execution", function()
+      assert(view.remove_result(other))
+      return { { result_cell.create({ display_value = "last" }) } }
+    end)
+    assert(not published and changed:find("changed while copying", 1, true) and #writes == 0)
+    assert(view.previous_execution(opts.open_results_in))
+    assert(view.next_result())
+    assert(view.copy_results_async("execution"))
+    assert(#writes == 1 and writes[1].tsv == "Result Set 1\nValue\nfirst\n\nResult Set 2\nValue\nsecond")
+    assert(view.remove_result(first))
+    assert(view.copy_results_async("execution"))
+    assert(#writes == 2 and writes[2].tsv == "Result Set 1\nValue\nsecond")
+  end)
+  clipboard.copy_results = original_copy
+  view.clear()
+  vim.api.nvim_buf_delete(source, { force = true })
+  assert(ok, vim.inspect(err))
+end
+
 return T

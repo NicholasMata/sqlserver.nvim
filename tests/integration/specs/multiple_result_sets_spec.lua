@@ -43,6 +43,20 @@ SELECT * FROM TestDbA.dbo.Person WHERE ID = 2;
   vim.api.nvim_set_current_win(results_window)
   sqlserver.next_result()
   assert(vim.api.nvim_get_current_buf() == buffers[2])
+  local clipboard = require("sqlserver.platform.clipboard")
+  local original_copy = clipboard.copy_results
+  local writes = {}
+  clipboard.copy_results = function(payload)
+    writes[#writes + 1] = payload
+    return true, nil, "HTML and TSV"
+  end
+  local ok, err = pcall(vim.cmd, "SQLServer CopyExecutionResults")
+  clipboard.copy_results = original_copy
+  assert(ok, err)
+  assert(#writes == 1 and writes[1].result_sets == 2)
+  assert(writes[1].html:match("<h3>Result Set 1</h3><table>.-Bob.-</table><h3>Result Set 2</h3><table>.-Amy"))
+  assert(writes[1].tsv:match("^Result Set 1\n.-Bob.-\n\nResult Set 2\n.-Amy"))
+  assert(vim.api.nvim_get_current_buf() == buffers[2])
   sqlserver.previous_result()
   assert(vim.api.nvim_get_current_buf() == buffers[1])
   sqlserver.next_result()
