@@ -1,6 +1,7 @@
 local utils = require("sqlserver.utils")
 local result_cell = require("sqlserver.results.cell")
 local connection_profiles = require("sqlserver.connections.profiles")
+local connection_metadata = require("sqlserver.adapters.sql_tools_service.connection_metadata")
 local plans = require("sqlserver.adapters.sql_tools_service.plans")
 
 local M = {}
@@ -222,6 +223,7 @@ function M.create(bufnr, client, timeouts)
         end
         error("Could not connect: " .. notification_error.message, 0)
       end
+      result = connection_metadata.normalize_completion(result)
       if result and type(result.errorMessage) == "string" then
         error(connection_profiles.failure(result.errorMessage, connection), 0)
       end

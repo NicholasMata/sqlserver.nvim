@@ -67,6 +67,9 @@ later releases.
 
 ### Fixed
 
+- Handle missing, empty, and JSON-null usernames from integrated authentication
+  without crashing the workspace winbar.
+
 - Fix managed SQL Tools Service installation on Windows when Neovim is
   launched from PowerShell 7.
 

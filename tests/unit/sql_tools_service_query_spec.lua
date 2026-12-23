@@ -1,7 +1,73 @@
 local query_backend = require("sqlserver.adapters.sql_tools_service.query")
+local connection_metadata = require("sqlserver.adapters.sql_tools_service.connection_metadata")
 local utils = require("sqlserver.utils")
 
 local T = MiniTest.new_set()
+
+T["Connection completion normalizes integrated authentication nulls"] = function()
+  local original_request = utils.lsp_request_async
+  local original_wait = utils.wait_for_notification_async
+  utils.lsp_request_async = function()
+    return {}
+  end
+  local raw = vim.json.decode([[
+    {
+      "connectionId": "integrated",
+      "connectionSummary": {
+        "userName": null,
+        "serverName": "localhost",
+        "databaseName": "master",
+        "extra": null
+      },
+      "serverInfo": {
+        "isCloud": null,
+        "physicalMemoryInMB": null,
+        "options": {"extra": null, "values": [1, null, 2]}
+      },
+      "errorMessage": null
+    }
+  ]])
+  utils.wait_for_notification_async = function()
+    return raw
+  end
+  local ok, result = pcall(function()
+    return query_backend.create(0, {}).connect_async({
+      connection = { options = { authenticationType = "Integrated", server = "localhost" } },
+    })
+  end)
+  utils.lsp_request_async = original_request
+  utils.wait_for_notification_async = original_wait
+  assert(ok, result)
+  assert(result.connectionSummary.userName == nil, "JSON null must not enter the workspace identity")
+  assert(result.serverInfo.isCloud == nil)
+  assert(result.serverInfo.physicalMemoryInMB == nil)
+  assert(result.connectionId == "integrated")
+  assert(result.connectionSummary.serverName == "localhost")
+  assert(result.connectionSummary.databaseName == "master")
+  assert(result.connectionSummary.extra == vim.NIL)
+  assert(result.errorMessage == vim.NIL)
+  assert(result.serverInfo.options.extra == vim.NIL)
+  assert(vim.deep_equal(result.serverInfo.options.values, { 1, vim.NIL, 2 }))
+  assert(raw.connectionSummary.userName == vim.NIL)
+  assert(raw.serverInfo.isCloud == vim.NIL)
+end
+
+T["Connection completion handles absent metadata and preserves false values"] = function()
+  local missing = connection_metadata.normalize_completion({
+    connectionSummary = vim.NIL,
+    serverInfo = vim.NIL,
+  })
+  assert(missing.connectionSummary == nil)
+  assert(missing.serverInfo == nil)
+
+  local present = connection_metadata.normalize_completion({
+    connectionSummary = { userName = "domain\\user" },
+    serverInfo = { isCloud = false, physicalMemoryInMB = 0 },
+  })
+  assert(present.connectionSummary.userName == "domain\\user")
+  assert(present.serverInfo.isCloud == false)
+  assert(present.serverInfo.physicalMemoryInMB == 0)
+end
 
 T["Query backend should translate execution scopes"] = require("tests.helpers").async(function()
   local original_request = utils.lsp_request_async
