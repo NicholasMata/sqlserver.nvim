@@ -56,7 +56,9 @@ local function setup_workspace(fetch_rows)
     activity_stream = stream,
   })
   registry.attach(654, workspace)
-  workspace.connect_async({ connection = { options = { server = "localhost", database = "master" } } })
+  workspace.connect_async({
+    connection = { options = { server = "localhost", database = "master", password = "secret" } },
+  })
   api.configure({ results = { max_rows = 100 } })
   return workspace, activity, disposed, function()
     registry.detach(654)
@@ -97,6 +99,38 @@ T["Query lifecycle waits for collection and presentation"] = require("tests.help
   assert(workspace.get_state() == workspace_module.states.connected)
   assert(workspace.get_active_operation() == nil)
   assert(activity[#activity].message == "Query completed (1 rows)")
+  cleanup()
+end)
+
+T["Result provenance preserves the original connection while results load"] = require("tests.helpers").async(function()
+  local fetch_coroutine
+  local workspace, _, _, cleanup = setup_workspace(function()
+    fetch_coroutine = coroutine.running()
+    return coroutine.yield()
+  end)
+  local execution
+  local generation = workspace.get_connection_generation()
+  api.execute({ bufnr = 654, text = "SELECT 1" }, function(value)
+    execution = value
+  end)
+  workspace.connection_changed_async({
+    ownerUri = workspace.owner_uri,
+    connection = { databaseName = "tempdb" },
+  })
+  assert(workspace.get_connection().database == "tempdb")
+  assert(coroutine.resume(fetch_coroutine, { { result_cell.create({ display_value = "1" }) } }))
+
+  local provenance = execution.result_sets[1].provenance
+  assert(provenance.sql == "SELECT 1")
+  assert(provenance.source_bufnr == 654 and provenance.execution_id == 42)
+  assert(provenance.batch_index == 0 and provenance.result_set_index == 0)
+  assert(provenance.batch_count == 1 and provenance.result_set_count == 1)
+  assert(provenance.connection_generation == generation)
+  assert(provenance.connection.database == "master" and not provenance.connection.password)
+  workspace.disconnect_async()
+  assert(workspace.get_connection_generation() == nil)
+  workspace.reconnect_async()
+  assert(workspace.get_connection_generation() ~= generation)
   cleanup()
 end)
 

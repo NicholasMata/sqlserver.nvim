@@ -27,6 +27,8 @@ T["Query selection should describe statement and buffer scopes"] = require("test
   assert(visual.range.endLine == 0 and visual.range.endColumn == 6)
 
   vim.api.nvim_buf_set_lines(bufnr, 0, -1, false, { "😀SELECT", "  FROM dbo.Person;" })
+  vim.api.nvim_win_set_cursor(0, { 1, 4 })
+  assert(query_selection.statement(bufnr).position.column == 2)
   vim.fn.setpos("'<", { bufnr, 1, 5, 0 })
   vim.fn.setpos("'>", { bufnr, 1, 10, 0 })
   local utf16_visual = query_selection.visual(bufnr, "v")

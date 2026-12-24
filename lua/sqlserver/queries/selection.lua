@@ -20,9 +20,10 @@ function M.statement(bufnr)
   local winid = bufnr == 0 and 0 or vim.fn.bufwinid(bufnr)
   assert(winid ~= -1, "Query buffer must be visible to select its current statement")
   local cursor = vim.api.nvim_win_get_cursor(winid)
+  local line = vim.api.nvim_buf_get_lines(bufnr, cursor[1] - 1, cursor[1], false)[1]
   return {
     kind = "statement",
-    position = { line = cursor[1] - 1, column = cursor[2] },
+    position = { line = cursor[1] - 1, column = utf16_length(line:sub(1, cursor[2])) },
   }
 end
 

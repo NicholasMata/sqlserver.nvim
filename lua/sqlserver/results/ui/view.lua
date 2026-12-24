@@ -180,8 +180,120 @@ local function result_position(execution, target_index)
   return position, count
 end
 
+local function write_grid(bufnr, rendered)
+  vim.api.nvim_buf_clear_namespace(bufnr, namespace, 0, -1)
+  vim.api.nvim_buf_set_lines(bufnr, 0, -1, false, rendered.lines)
+  for _, decoration in ipairs(rendered.decorations) do
+    local extmark = decoration.end_col == -1 and { line_hl_group = decoration.highlight }
+      or { end_col = decoration.end_col, hl_group = decoration.highlight }
+    extmark.priority = decoration.priority
+    vim.api.nvim_buf_set_extmark(bufnr, namespace, decoration.line, decoration.start_col, extmark)
+  end
+  sticky_header.attach(
+    bufnr,
+    rendered.lines[1] or "",
+    vim.tbl_filter(function(decoration)
+      return decoration.line == 0
+    end, rendered.decorations)
+  )
+end
+
+-- The retained result and its export locator always describe the execution.
+-- Only the displayed rows and navigation coordinates change while editing.
+function M.display_edits(bufnr, snapshot)
+  local session = result_sessions[bufnr]
+  if not session or not vim.api.nvim_buf_is_loaded(bufnr) then
+    return
+  end
+  local result = session.result_set
+  if snapshot then
+    assert(#snapshot.columns == #result.columns, "The result columns changed. Run the query again.")
+    for index, column in ipairs(snapshot.columns) do
+      assert(column.name == result.columns[index], "The result columns changed. Run the query again.")
+    end
+    local rows = {}
+    for i, row in ipairs(snapshot.rows) do
+      rows[i] = row.cells
+    end
+    session.original_edit_rows = session.original_edit_rows or #rows
+    local hidden = math.max(0, snapshot.row_count - session.original_edit_rows)
+    session.pending_count = snapshot.pending_count
+    result = vim.tbl_extend("force", result, {
+      rows = rows,
+      displayed_row_count = #rows,
+      row_count = #rows + hidden,
+      truncated = hidden > 0,
+    })
+    session.edit_result = result
+  else
+    session.original_edit_rows = nil
+    session.edit_result = nil
+    session.pending_count = nil
+  end
+  local rendered = renderer.render(result, session.render_options)
+  if snapshot and snapshot.capabilities.reason then
+    table.insert(rendered.lines, snapshot.capabilities.reason)
+  end
+  session.cell_ranges = rendered.cell_ranges
+  vim.bo[bufnr].readonly = false
+  vim.bo[bufnr].modifiable = true
+  write_grid(bufnr, rendered)
+  vim.bo[bufnr].modifiable = false
+  vim.bo[bufnr].readonly = true
+  vim.schedule(sticky_header.refresh)
+  M.refresh_current_cell(bufnr)
+  return rendered.cell_ranges
+end
+
+-- A reviewed edit targets one result. Replace its retained rows and locator
+-- together so copy, export and subsequent edits all use the refreshed query.
+function M.replace_result(bufnr, execution)
+  local session = result_sessions[bufnr]
+  if not session or session.edit_result or not vim.api.nvim_buf_is_loaded(bufnr) then
+    return false
+  end
+  local result = execution.result_sets[1]
+  local previous = session.execution.dispose
+  session.execution.dispose = execution.dispose
+  session.result_set = result
+  session.provenance = vim.deepcopy(result.provenance)
+  local info = vim.b[bufnr].query_result_info
+  info.subset_params = result.locator
+  vim.b[bufnr].query_result_info = info
+  M.display_edits(bufnr)
+  if previous then
+    previous()
+  end
+  return true
+end
+
+function M.retained_row(bufnr, index)
+  local session = result_sessions[bufnr]
+  return session and session.result_set and session.result_set.rows[index]
+end
+
+function M.edit_position(bufnr, cursor)
+  local session = result_sessions[bufnr]
+  local ranges = session and session.cell_ranges[cursor[1]]
+  local row = ranges and session.result_set.rows[cursor[1] - 2]
+  if row then
+    for i, range in ipairs(ranges) do
+      if cursor[2] >= range.start_col and cursor[2] < range.end_col then
+        return i, row
+      end
+    end
+  end
+end
+
 function M.is_result_buffer(bufnr)
   return result_sessions[bufnr or vim.api.nvim_get_current_buf()] ~= nil
+end
+
+---@param bufnr? integer
+---@return SqlServerResultProvenance?
+function M.provenance(bufnr)
+  local session = result_sessions[bufnr or vim.api.nvim_get_current_buf()]
+  return session and session.provenance and vim.deepcopy(session.provenance) or nil
 end
 
 function M.render_winbar(bufnr)
@@ -212,6 +324,14 @@ function M.render_winbar(bufnr)
         result_count,
         execution,
         #source.executions
+      )
+  end
+  if session.edit_result then
+    return result_winbar.source_label(source_name, result_source.visible(session.source_bufnr))
+      .. ("  %d rows  %%#DiagnosticWarn#%d pending %s%%*%%=K actions   gs review   q discard "):format(
+        #session.edit_result.rows,
+        session.pending_count,
+        session.pending_count == 1 and "row" or "rows"
       )
   end
   return result_winbar.render({
@@ -519,7 +639,7 @@ function M.inspect_cell(opts)
   local ranges = session.cell_ranges and session.cell_ranges[cursor[1]]
   local row_index = opts.row or (cursor[1] - 2)
   local column_index = opts.column or (ranges and current_column(ranges, cursor[2]))
-  local row = session.result_set.rows[row_index]
+  local row = (session.edit_result or session.result_set).rows[row_index]
   local cell = row and column_index and row[column_index]
   if not cell then
     error({ code = "cell_not_found", message = "Move the cursor to a query result cell" }, 0)
@@ -545,7 +665,7 @@ function M.copy_cell()
   end
   local cursor = vim.api.nvim_win_get_cursor(0)
   local row_index = cursor[1] - 2
-  local row = session.result_set.rows[row_index]
+  local row = (session.edit_result or session.result_set).rows[row_index]
   local ranges = session.cell_ranges and session.cell_ranges[cursor[1]]
   if not row or not ranges or #ranges == 0 then
     return false
@@ -591,16 +711,19 @@ function M.select_cell()
   return true
 end
 
-function M.visual_selection()
+function M.visual_selection(use_displayed_rows)
   local session = result_sessions[vim.api.nvim_get_current_buf()]
   if not session or session.plan then
     return nil, "Go to a query result buffer to export a selection"
+  end
+  if session.edit_result and not use_displayed_rows then
+    return nil, "Close Edit Data before exporting a selection from the original result"
   end
   local anchor = vim.fn.getpos("v")
   local cursor = vim.fn.getpos(".")
   local mode = vim.fn.mode(1)
   return result_selection.create(
-    session.result_set,
+    session.edit_result or session.result_set,
     session.cell_ranges,
     { line = anchor[2], col = math.max(anchor[3] - 1, 0) },
     { line = cursor[2], col = math.max(cursor[3] - 1, 0) },
@@ -637,12 +760,13 @@ local function copy_results_async(scope, fetch_rows, timeout)
     local selection
     if scope == "selection" then
       local err
-      selection, err = M.visual_selection()
+      selection, err = M.visual_selection(true)
       if not selection then
         return false, err
       end
     end
-    copied = result_clipboard.render_async(session.result_set, selection, fetch_rows)
+    local result = selection and session.edit_result or session.result_set
+    copied = result_clipboard.render_async(result, selection, fetch_rows)
   end
   if result_sessions[bufnr] ~= session then
     return false, "The query result is no longer available"
@@ -850,20 +974,7 @@ function M.show(result_sets, opts, source_bufnr, dispose, plans)
     vim.api.nvim_set_option_value("buftype", "nofile", { buf = bufnr })
     vim.api.nvim_set_option_value("bufhidden", "hide", { buf = bufnr })
     vim.api.nvim_set_option_value("swapfile", false, { buf = bufnr })
-    vim.api.nvim_buf_set_lines(bufnr, 0, -1, false, rendered.lines)
-    for _, decoration in ipairs(rendered.decorations) do
-      local extmark = decoration.end_col == -1 and { line_hl_group = decoration.highlight }
-        or { end_col = decoration.end_col, hl_group = decoration.highlight }
-      extmark.priority = decoration.priority
-      vim.api.nvim_buf_set_extmark(bufnr, namespace, decoration.line, decoration.start_col, extmark)
-    end
-    sticky_header.attach(
-      bufnr,
-      rendered.lines[1] or "",
-      vim.tbl_filter(function(decoration)
-        return decoration.line == 0
-      end, rendered.decorations)
-    )
+    write_grid(bufnr, rendered)
     vim.b[bufnr].query_result_info = {
       subset_params = result_set.locator,
       source_bufnr = source_bufnr,
@@ -879,7 +990,9 @@ function M.show(result_sets, opts, source_bufnr, dispose, plans)
       execution = execution,
       result_index = index,
       cell_ranges = rendered.cell_ranges,
+      render_options = { max_cell_width = opts.results.max_cell_width, column_icons = opts.results.column_icons },
       result_set = result_set,
+      provenance = result_set.provenance and vim.deepcopy(result_set.provenance) or nil,
     }
     vim.api.nvim_create_autocmd("BufEnter", {
       buffer = bufnr,

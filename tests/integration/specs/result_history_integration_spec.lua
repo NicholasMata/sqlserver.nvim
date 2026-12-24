@@ -1,4 +1,5 @@
 local sqlserver = require("sqlserver")
+local result_view = require("sqlserver.results.ui.view")
 local test_utils = require("tests.helpers.integration")
 local utils = require("sqlserver.utils")
 
@@ -44,8 +45,15 @@ T["Repeated queries should retain navigable execution results"] = require("tests
 
   sqlserver.previous_execution()
   assert(vim.api.nvim_get_current_buf() == first_result)
+  local first_provenance = result_view.provenance()
+  assert(first_provenance.sql == "SELECT 101 AS Value;" and first_provenance.source_bufnr == query_buffer)
+  first_provenance.sql = "changed"
+  assert(result_view.provenance().sql == "SELECT 101 AS Value;")
   sqlserver.next_execution()
   assert(vim.api.nvim_get_current_buf() == second_result)
+  local second_provenance = result_view.provenance()
+  assert(second_provenance.sql == "SELECT 202 AS Value;")
+  assert(first_provenance.execution_id ~= second_provenance.execution_id)
 
   vim.api.nvim_buf_delete(first_result, { force = true })
   vim.api.nvim_buf_delete(second_result, { force = true })

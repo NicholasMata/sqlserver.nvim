@@ -46,8 +46,9 @@ end
 ---@param result table
 ---@param max_rows integer
 ---@param fetch_rows fun(locator: table, columns: SqlServerResultColumn[]): SqlServerResultCell[][]
+---@param execution_provenance? table
 ---@return SqlServerResultSet[]
-function M.collect_async(result, max_rows, fetch_rows)
+function M.collect_async(result, max_rows, fetch_rows, execution_provenance)
   return vim
     .iter(M.describe(result, max_rows))
     :map(function(descriptor)
@@ -59,6 +60,10 @@ function M.collect_async(result, max_rows, fetch_rows)
         duration_ms = descriptor.duration_ms,
         locator = descriptor.locator,
         ordinal = descriptor.ordinal,
+        provenance = execution_provenance and vim.tbl_extend("force", execution_provenance, {
+          batch_index = descriptor.locator.batchIndex,
+          result_set_index = descriptor.locator.resultSetIndex,
+        }) or nil,
       })
     end)
     :totable()

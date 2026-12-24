@@ -17,6 +17,8 @@ M.connected = {
     "execution_plan_protocol_spec",
     "execution_plans_integration_spec",
     "execution_scope_integration_spec",
+    "edit_metadata_integration_spec",
+    "edit_data_integration_spec",
     "error_line_numbers_integration_spec",
     "execute_query_spec",
     "multiple_result_sets_spec",
@@ -33,6 +35,7 @@ M.connected = {
     "cancel_query_spec",
     "agent_fixture_protocol_spec",
     "agent_adapter_integration_spec",
+    "edit_data_adapter_integration_spec",
   },
   objects = {
     "dbo_completion_spec",

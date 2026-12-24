@@ -2,6 +2,7 @@ local tools_installer = require("sqlserver.adapters.sql_tools_service.installer"
 local utils = require("sqlserver.utils")
 local query_results = require("sqlserver.results.ui.view")
 local result_export_view = require("sqlserver.results.ui.export")
+local edit_data_view = require("sqlserver.edit_data.ui")
 local query_selection = require("sqlserver.queries.selection")
 local sql_keymaps = require("sqlserver.ui.keymaps")
 local commands = require("sqlserver.ui.commands")
@@ -626,6 +627,35 @@ local function new_query_async(name)
   local transaction, client = prepare_query_async(name)
   transaction.commit()
   return transaction.bufnr, client
+end
+
+local function refresh_after_apply(bufnr, count)
+  local message = ("Applied %d %s"):format(count, count == 1 and "change" or "changes")
+  local provenance = query_results.provenance(bufnr)
+  local source = provenance and workspace_registry.get(provenance.source_bufnr)
+  if not source or not pcall(source.get_edit_connection, provenance) then
+    utils.log_error(message .. ". The source connection changed. Rerun the query to refresh results.")
+    return
+  end
+  public_api.execute(
+    { bufnr = provenance.source_bufnr, scope = "buffer", text = provenance.sql },
+    function(execution, err)
+      if
+        not execution
+        or execution.cancelled
+        or execution.summary.has_error
+        or #execution.result_sets ~= 1
+        or not query_results.replace_result(bufnr, execution)
+      then
+        if execution and execution.dispose then
+          execution.dispose()
+        end
+        utils.log_error(message .. ". Results could not be refreshed. " .. (err and err.message or "Rerun the query."))
+        return
+      end
+      utils.log_info(message)
+    end
+  )
 end
 
 local function sanitized_definition_name(object)
@@ -1449,6 +1479,67 @@ command_handlers = {
     end)
   end,
 
+  edit_data_result = function(action, selection)
+    local bufnr = vim.api.nvim_get_current_buf()
+    local paste
+    if action == "paste" then
+      local register = vim.v.register == '"' and "+" or vim.v.register
+      local ok, text = pcall(vim.fn.getreg, register, 1)
+      if not ok or text == "" then
+        utils.log_error("No spreadsheet data in register " .. register)
+        return
+      end
+      paste = text
+    end
+    if edit_data_view.is_open(bufnr) then
+      return edit_data_view.perform(action, selection, paste)
+    end
+    local winid = vim.api.nvim_get_current_win()
+    local cursor = vim.api.nvim_win_get_cursor(winid)
+    if action and action ~= "insert" and not selection and not query_results.edit_position(bufnr, cursor) then
+      utils.log_error("Choose a result cell")
+      return
+    end
+    public_api.edit_data({ bufnr = bufnr }, function(session, err)
+      if not session then
+        if
+          action == "enter"
+          and vim.api.nvim_get_current_buf() == bufnr
+          and vim.api.nvim_get_current_win() == winid
+          and vim.deep_equal(vim.api.nvim_win_get_cursor(0), cursor)
+        then
+          return command_handlers.inspect_result_cell()
+        end
+        utils.log_error(err.message)
+        return
+      end
+      local ok, view_error = pcall(edit_data_view.open, bufnr, session, {
+        refresh = refresh_after_apply,
+        selection = selection,
+        paste = paste,
+        action = action,
+        winid = winid,
+        cursor = cursor,
+      })
+      if not ok then
+        session.close()
+        utils.log_error(view_error)
+      end
+    end)
+  end,
+
+  close_edit_data = function()
+    if not edit_data_view.close() then
+      utils.log_error("No Edit Data view is open in this buffer")
+    end
+  end,
+
+  cancel_edit_data_operation = function()
+    if not edit_data_view.cancel() and not public_api.cancel_edit_data() then
+      utils.log_info("There is no Edit Data operation to cancel")
+    end
+  end,
+
   inspect_result_cell = function(opts)
     public_api.inspect_cell(opts, function(_, err)
       if err then
@@ -1704,6 +1795,8 @@ local M = {
   job_details = public_api.job_details,
   script_object = public_api.script_object,
   export_results = public_api.export_results,
+  edit_data = public_api.edit_data,
+  cancel_edit_data = public_api.cancel_edit_data,
   inspect_cell = public_api.inspect_cell,
   open_plan = public_api.open_plan,
   export_plan = public_api.export_plan,

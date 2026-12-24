@@ -64,22 +64,37 @@ function M.attach(bufnr)
       end,
       "Previous SQL result column",
     },
-    {
-      "<CR>",
-      function()
-        local ok, err = pcall(view.inspect_cell)
-        if not ok then
-          vim.notify(type(err) == "table" and err.message or tostring(err), vim.log.levels.WARN)
-        end
-      end,
-      "Inspect SQL result cell",
-    },
     { "K", view.show_column_info, "Show SQL result column type" },
     { "yic", view.copy_cell, "Yank complete SQL result cell" },
   }
   for _, mapping in ipairs(mappings) do
     vim.keymap.set("n", mapping[1], mapping[2], { buffer = bufnr, desc = mapping[3] })
   end
+  local function edit(mode, key, action, desc)
+    vim.keymap.set(mode, key, function()
+      local selection
+      if mode == "x" then
+        local err
+        selection, err = view.visual_selection(true)
+        vim.cmd("normal! \27")
+        if not selection then
+          vim.notify(err, vim.log.levels.WARN)
+          return
+        end
+      end
+      require("sqlserver").commands.edit_data_result(action, selection)
+    end, { buffer = bufnr, desc = desc })
+  end
+  edit("n", "i", "edit", "Edit SQL result cell")
+  edit("n", "<CR>", "enter", "Edit or inspect SQL result cell")
+  edit("n", "o", "insert", "Insert SQL result row")
+  edit("n", "yy", "duplicate", "Duplicate SQL result row")
+  edit("n", "p", "paste", "Paste spreadsheet cells")
+  edit("n", "dd", "delete", "Stage SQL row deletion")
+  edit("n", "X", "null", "Set SQL result cell to NULL")
+  edit("x", "c", "fill", "Set selected SQL result cells")
+  edit("x", "X", "clear", "Set selected SQL result cells to NULL")
+  edit("x", "d", "delete_rows", "Stage selected SQL rows for deletion")
   vim.keymap.set("x", "]c", function()
     view.next_column(vim.v.count1)
   end, { buffer = bufnr, desc = "Next SQL result column" })

@@ -13,6 +13,16 @@ later releases.
 
 ### Added
 
+- Stage inserts, updates, and deletes from an eligible single-table result
+  directly in the results grid. Use `yy` to duplicate, Visual `c` to fill,
+  `p` to paste TSV, and `u` or Ctrl-R to undo or redo a group. The grid
+  asks before discarding pending changes. Press `gs` to review the SQL
+  and target database and table. Ctrl-S checks for concurrent changes
+  to selected columns, applies the reviewed statements in one transaction,
+  and refreshes the grid. Use
+  `<keymap_prefix>v` to inspect any cell. Updates and deletes require a
+  verified primary key. Also available via `:SQLServer EditData` and the
+  `edit_data()` Lua API.
 - Copy the current result set with `:SQLServer CopyResults` or Normal-mode
   `<keymap_prefix>y`, including cached rows beyond the grid's display limit.
   Use `:SQLServer CopyExecutionResults` or `<keymap_prefix>Y` for all result
@@ -74,6 +84,8 @@ later releases.
 - Show plan actions in WhichKey and use `ExportPlan` or the result export
   shortcut to export the original XML as `.sqlplan`, suggesting a filename
   based on the source query, plan kind, and plan number.
+- Include the executed SQL and source connection identity when available in
+  each result set returned by the `execute()` Lua API.
 
 ### Fixed
 
@@ -90,5 +102,7 @@ later releases.
 
 - Filter `:SQLServer` command completion by the typed prefix, ignoring case
   while preserving context-sensitive suggestions and command capitalization.
+- Preserve the cursor column for statement execution when non-ASCII
+  characters precede it on the same line.
 
 [Unreleased]: https://github.com/NicholasMata/sqlserver.nvim/compare/v1.0.0...next
