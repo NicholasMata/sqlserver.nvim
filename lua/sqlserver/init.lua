@@ -629,7 +629,7 @@ local function new_query_async(name)
   return transaction.bufnr, client
 end
 
-local function open_edit_review(sql, result_bufnr, edit_bufnr)
+local function open_edit_review(sql, result_bufnr, session)
   utils.try_resume(coroutine.create(function()
     local provenance = query_results.provenance(result_bufnr)
     local source = provenance and workspace_registry.get(provenance.source_bufnr)
@@ -642,10 +642,8 @@ local function open_edit_review(sql, result_bufnr, edit_bufnr)
       local workspace = assert(workspace_registry.get(transaction.bufnr), "SQL Tools Service is unavailable")
       workspace.connect_async(params)
       source.get_edit_connection(provenance)
-      local winid = vim.fn.bufwinid(edit_bufnr)
-      assert(winid ~= -1 and edit_data_view.is_open(edit_bufnr), "The edit session was closed")
       vim.bo[transaction.bufnr].modified = true
-      local review_window = edit_data_view.open_review(edit_bufnr, transaction.bufnr)
+      local review_window = edit_data_view.open_review(result_bufnr, session, transaction.bufnr)
       transaction.commit(function()
         vim.api.nvim_set_current_win(review_window)
       end)
@@ -1478,18 +1476,38 @@ command_handlers = {
     end)
   end,
 
-  edit_data_result = function()
+  edit_data_result = function(action)
     local bufnr = vim.api.nvim_get_current_buf()
+    if edit_data_view.is_open(bufnr) then
+      return edit_data_view.perform(action)
+    end
+    local winid = vim.api.nvim_get_current_win()
+    local cursor = vim.api.nvim_win_get_cursor(winid)
+    if action and action ~= "insert" and not query_results.edit_position(bufnr, cursor) then
+      utils.log_error("Choose a result cell")
+      return
+    end
     public_api.edit_data({ bufnr = bufnr }, function(session, err)
       if not session then
+        if
+          action == "enter"
+          and vim.api.nvim_get_current_buf() == bufnr
+          and vim.api.nvim_get_current_win() == winid
+          and vim.deep_equal(vim.api.nvim_win_get_cursor(0), cursor)
+        then
+          return command_handlers.inspect_result_cell()
+        end
         utils.log_error(err.message)
         return
       end
       local ok, view_error = pcall(edit_data_view.open, bufnr, session, {
         review = open_edit_review,
-        max_cell_width = plugin_opts.results.max_cell_width,
+        action = action,
+        winid = winid,
+        cursor = cursor,
       })
       if not ok then
+        session.close()
         utils.log_error(view_error)
       end
     end)

@@ -28,9 +28,6 @@ local function remove_cell_motions(bufnr)
 end
 
 local function attach_cell_motions(bufnr, view)
-  if vim.b[bufnr].sqlserver_edit_data then
-    return
-  end
   remove_cell_motions(bufnr)
   if not cell_navigation then
     return
@@ -68,14 +65,39 @@ function M.attach(bufnr)
       "Previous SQL result column",
     },
     {
+      "i",
+      function()
+        require("sqlserver").commands.edit_data_result("edit")
+      end,
+      "Edit SQL result cell",
+    },
+    {
       "<CR>",
       function()
-        local ok, err = pcall(view.inspect_cell)
-        if not ok then
-          vim.notify(type(err) == "table" and err.message or tostring(err), vim.log.levels.WARN)
-        end
+        require("sqlserver").commands.edit_data_result("enter")
       end,
-      "Inspect SQL result cell",
+      "Edit or inspect SQL result cell",
+    },
+    {
+      "o",
+      function()
+        require("sqlserver").commands.edit_data_result("insert")
+      end,
+      "Insert SQL result row",
+    },
+    {
+      "dd",
+      function()
+        require("sqlserver").commands.edit_data_result("delete")
+      end,
+      "Stage SQL row deletion",
+    },
+    {
+      "X",
+      function()
+        require("sqlserver").commands.edit_data_result("null")
+      end,
+      "Set SQL result cell to NULL",
     },
     { "K", view.show_column_info, "Show SQL result column type" },
     { "yic", view.copy_cell, "Yank complete SQL result cell" },
@@ -104,9 +126,6 @@ function M.configure(opts)
 end
 
 local function attach_configured(prefix, handlers, bufnr)
-  if vim.b[bufnr].sqlserver_edit_data then
-    return
-  end
   local is_plan = vim.b[bufnr].sqlserver_plan_info ~= nil
   local previous_prefix = vim.b[bufnr].sqlserver_result_keymap_prefix
   if previous_prefix and previous_prefix ~= prefix then

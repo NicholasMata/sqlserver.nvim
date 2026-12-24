@@ -70,9 +70,7 @@ end
 
 local function get_items()
   local workspace = workspace_registry.get()
-  if edit_data_view.is_open() then
-    return { "CloseEditData", "CancelEditData" }
-  elseif vim.b.sqlserver_cell_info then
+  if vim.b.sqlserver_cell_info then
     return { "ToggleCellFormat", "OpenCellBuffer", "CloseCellInspector", "CellInfo" }
   elseif vim.b.sqlserver_plan_info then
     return {
@@ -92,7 +90,7 @@ local function get_items()
       "NewDefaultQuery",
       "EditConnections",
       "ExportQueryResults",
-      "EditData",
+      edit_data_view.is_open() and "CloseEditData" or "EditData",
       "CancelEditData",
       "NextResult",
       "PreviousResult",

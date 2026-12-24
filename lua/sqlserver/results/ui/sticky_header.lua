@@ -128,7 +128,18 @@ function M.refresh()
 end
 
 function M.attach(bufnr, line, decorations)
+  local previous = headers[bufnr]
   headers[bufnr] = { line = line, decorations = decorations or {} }
+  if previous then
+    if previous.line ~= line then
+      for parent, float in pairs(floats) do
+        if float.result_buffer == bufnr then
+          close_float(parent)
+        end
+      end
+    end
+    return
+  end
   vim.api.nvim_create_autocmd("BufWipeout", {
     buffer = bufnr,
     once = true,

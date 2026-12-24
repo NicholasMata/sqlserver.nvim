@@ -41,14 +41,33 @@ T["Grid keeps cell coordinates and undoes repeated updates in reverse order"] = 
       done(current())
     end,
   }
-  assert(ui.open(source, session, { max_cell_width = 40 }))
+  local results = require("sqlserver.results.ui.view")
+  results.show({
+    {
+      ordinal = 1,
+      columns = { "City", "Name" },
+      column_metadata = {},
+      rows = { vim.deepcopy(row.cells) },
+      row_count = 1,
+      displayed_row_count = 1,
+    },
+  }, {
+    results = { max_cell_width = 40, history_limit = 3 },
+    open_results_in = function(buf)
+      api.nvim_set_current_buf(buf)
+    end,
+  }, source)
+  local result_bufnr = api.nvim_get_current_buf()
+  require("sqlserver.results.ui.keymaps").attach(result_bufnr)
+  api.nvim_win_set_cursor(0, { 3, 0 })
+  assert(ui.open(result_bufnr, session, { winid = api.nvim_get_current_win(), cursor = { 3, 0 } }))
   local grid = api.nvim_get_current_buf()
   local ok, err = pcall(function()
     local config = api.nvim_win_get_config(0)
-    eq(config.relative, "editor")
-    eq(config.width, math.floor(vim.o.columns * 0.9))
+    eq(config.relative, "")
+    eq(grid, result_bufnr)
     eq(api.nvim_buf_get_lines(grid, 0, 1, false)[1]:sub(1, 4), "City")
-    press("l")
+    press("]c")
     press("i")
     eq(api.nvim_get_current_line(), "Tea")
     press("<Esc>", "i")
@@ -72,13 +91,28 @@ T["Grid keeps cell coordinates and undoes repeated updates in reverse order"] = 
     eq(#changes, 4)
     press("q")
   end)
-  if ui.is_open(grid) then
+  if not ok and ui.is_open(grid) then
     session.close()
   end
   assert(vim.wait(1000, function()
-    return not api.nvim_buf_is_valid(grid)
+    return not ui.is_open(grid)
   end))
-  eq(api.nvim_get_current_buf(), source)
+  eq(api.nvim_get_current_buf(), grid)
+  if ok then
+    row.cells[1].display_value = "Kyoto"
+    local before = #changes
+    api.nvim_win_set_cursor(0, { 3, 0 })
+    assert(ui.open(grid, session, { winid = api.nvim_get_current_win(), cursor = { 3, 0 }, action = "delete" }))
+    eq(#changes, before)
+    assert(api.nvim_get_current_line():find("Kyoto", 1, true))
+    press("q")
+    assert(vim.wait(1000, function()
+      return not ui.is_open(grid)
+    end))
+    assert(api.nvim_get_current_line():find("東京", 1, true))
+  end
+  api.nvim_set_current_buf(source)
+  results.clear(source)
   assert(ok, err)
 end
 

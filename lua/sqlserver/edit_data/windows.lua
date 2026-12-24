@@ -42,20 +42,6 @@ local function floating(buf, layout, opts, cleanup)
   return win
 end
 
-function M.grid(buf)
-  local win = floating(buf, function()
-    return centered(math.floor(vim.o.columns * 0.9), math.floor(vim.o.lines * 0.9))
-  end, {
-    title = " Edit Data ",
-    footer = " i edit   o insert   dd delete   X NULL   u undo   gs review   K actions   q close ",
-    zindex = 50,
-  })
-  vim.wo[win].wrap = false
-  vim.wo[win].signcolumn = "yes"
-  vim.wo[win].cursorline = true
-  return win
-end
-
 function M.review(buf)
   local function layout()
     local width = math.max(1, math.floor(vim.o.columns * 0.72))

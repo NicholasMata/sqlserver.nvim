@@ -1,6 +1,6 @@
 local windows = require("sqlserver.edit_data.windows")
 local api = vim.api
-local renderer = require("sqlserver.results.ui.renderer")
+local results = require("sqlserver.results.ui.view")
 local utils = require("sqlserver.utils")
 
 local M = {}
@@ -8,55 +8,13 @@ local views = {}
 local namespace = api.nvim_create_namespace("sqlserver.edit_data")
 
 local function render(view, snapshot)
-  if not api.nvim_buf_is_valid(view.bufnr) then
+  if not api.nvim_buf_is_loaded(view.bufnr) then
     return
   end
   view.snapshot = snapshot
-  local columns, rows = {}, {}
-  for index, column in ipairs(snapshot.columns) do
-    columns[index] = column.name
-  end
-  for index, row in ipairs(snapshot.rows) do
-    rows[index] = vim.tbl_map(function(cell)
-      return {
-        display_value = cell.is_null and "NULL" or cell.display_value,
-        is_null = cell.is_null,
-      }
-    end, row.cells)
-  end
-  local result = renderer.render({
-    columns = columns,
-    rows = rows,
-    column_metadata = {},
-  }, { max_cell_width = view.max_cell_width })
-  view.ranges = result.cell_ranges
-  local target = snapshot.target
-  local title = ("%s.%s"):format(target.schema, target.name):gsub("%%", "%%%%")
-  vim.wo[view.winid].winbar = (" %%#Title#%s  %%#WinBar# %d rows %%=%%#DiagnosticWarn# %d pending %s  "):format(
-    title,
-    #snapshot.rows,
-    snapshot.pending_count,
-    snapshot.pending_count == 1 and "row" or "rows"
-  )
-  local lines = result.lines
-  if snapshot.capabilities.reason then
-    lines[#lines + 1] = snapshot.capabilities.reason
-  end
-  if view.hidden_rows > 0 then
-    lines[#lines + 1] = ("Showing the first %d original rows"):format(view.original_rows)
-  end
-  vim.bo[view.bufnr].readonly = false
-  vim.bo[view.bufnr].modifiable = true
-  api.nvim_buf_set_lines(view.bufnr, 0, -1, false, lines)
-  vim.bo[view.bufnr].modifiable = false
-  vim.bo[view.bufnr].readonly = true
   api.nvim_buf_clear_namespace(view.bufnr, namespace, 0, -1)
   view.mark = nil
-  for _, decoration in ipairs(result.decorations) do
-    local highlight = decoration.end_col == -1 and { line_hl_group = decoration.highlight }
-      or { end_col = decoration.end_col, hl_group = decoration.highlight }
-    api.nvim_buf_set_extmark(view.bufnr, namespace, decoration.line, decoration.start_col, highlight)
-  end
+  view.ranges = results.display_edits(view.bufnr, snapshot)
   local signs =
     { inserted = { "+", "DiagnosticOk" }, updated = { "~", "DiagnosticWarn" }, deleted = { "−", "DiagnosticError" } }
   for index, row in ipairs(snapshot.rows) do
@@ -141,7 +99,7 @@ end
 local function change(view, action, row, column, value, after, undo)
   local opts = { row_id = row and row.id, column_id = column and column.id, value = value }
   view.session.change(action, opts, function(snapshot, err)
-    if not views[view.bufnr] then
+    if views[view.bufnr] ~= view then
       return
     end
     if not snapshot then
@@ -169,7 +127,7 @@ local function change(view, action, row, column, value, after, undo)
       end, history)
     end
     render(view, snapshot)
-    if api.nvim_get_current_win() ~= view.winid then
+    if api.nvim_get_current_buf() ~= view.bufnr or api.nvim_get_current_win() ~= view.winid then
       return
     end
     if row and column then
@@ -193,18 +151,18 @@ local function undo(view)
   end
 end
 
-local function can_edit(view, row, column, cell)
+local function can_edit(snapshot, row, column, cell)
   return row
     and column
     and column.is_editable
     and row.state ~= "deleted"
-    and (row.state == "inserted" or view.snapshot.capabilities.update)
+    and (row.state == "inserted" or snapshot.capabilities.update)
     and (cell.completeness == nil or cell.completeness == "complete")
 end
 
 local function input(view)
   local row, column, cell, range = selected_cell(view)
-  if not can_edit(view, row, column, cell) then
+  if not can_edit(view.snapshot, row, column, cell) then
     utils.log_error("Choose an editable cell")
     return
   end
@@ -233,13 +191,13 @@ end
 
 local function review(view)
   view.session.script(function(result, err)
-    if not views[view.bufnr] then
+    if views[view.bufnr] ~= view then
       return
     end
     if err then
       utils.log_error(err.message)
     else
-      view.review(result.sql, view.result_bufnr, view.bufnr)
+      view.review(result.sql, view.bufnr, view.session)
     end
   end)
 end
@@ -252,7 +210,7 @@ local function actions(view)
     items[#items + 1] = label
     handlers[label] = action
   end
-  if can_edit(view, row, column, cell) then
+  if can_edit(view.snapshot, row, column, cell) then
     add("Edit cell", function()
       input(view)
     end)
@@ -295,52 +253,95 @@ local function actions(view)
   end)
 end
 
-local function mappings(view)
-  local function map(keys, desc, fn)
-    for _, key in ipairs(keys) do
-      vim.keymap.set("n", key, fn, { buffer = view.bufnr, desc = desc })
-    end
+function M.perform(action)
+  local view = views[api.nvim_get_current_buf()]
+  if not view or not action then
+    return
   end
-  map({ "K" }, "Edit Data actions", function()
-    actions(view)
-  end)
-  map({ "i", "<CR>" }, "Edit cell", function()
-    input(view)
-  end)
-  map({ "o" }, "Insert row", function()
+  view.winid = api.nvim_get_current_win()
+  local row, column, cell = selected_cell(view)
+  if action == "insert" then
     insert(view)
-  end)
-  map({ "dd" }, "Mark row for deletion", function()
-    local row = selected_cell(view)
+  elseif action == "delete" then
     if row then
       change(view, row.state == "inserted" and "revert_row" or "delete", row)
     end
-  end)
-  map({ "X" }, "Set SQL NULL", function()
-    local row, column, cell = selected_cell(view)
-    if can_edit(view, row, column, cell) and column.is_nullable then
+  elseif action == "null" then
+    if can_edit(view.snapshot, row, column, cell) and column.is_nullable then
       change(view, "update", row, column)
     else
       utils.log_error("Choose an editable, nullable cell")
     end
-  end)
-  map({ "u" }, "Undo staged change", function()
-    undo(view)
-  end)
-  map({ "gs", "<C-s>" }, "Review generated SQL", function()
-    review(view)
-  end)
-  map({ "l", "<Tab>", "]c" }, "Next cell", function()
-    move(view, 1)
-  end)
-  map({ "h", "<S-Tab>", "[c" }, "Previous cell", function()
-    move(view, -1)
-  end)
-  map({ "q" }, "Close Edit Data", view.session.close)
+  elseif action == "enter" and not can_edit(view.snapshot, row, column, cell) then
+    require("sqlserver").commands.inspect_result_cell()
+  else
+    input(view)
+  end
 end
 
-function M.open_review(edit_bufnr, buf)
-  local view = views[edit_bufnr]
+local function mappings(view)
+  local function map(key, desc, fn)
+    local previous = vim.fn.maparg(key, "n", false, true)
+    view.maps[key] = previous.buffer == 1 and previous or false
+    vim.keymap.set("n", key, function()
+      view.winid = api.nvim_get_current_win()
+      fn(view)
+    end, { buffer = view.bufnr, desc = desc })
+  end
+  map("K", "Edit Data actions", actions)
+  map("u", "Undo staged change", undo)
+  map("gs", "Review generated SQL", review)
+  map("<C-s>", "Review generated SQL", review)
+  map("<Tab>", "Next cell", function()
+    move(view, 1)
+  end)
+  map("<S-Tab>", "Previous cell", function()
+    move(view, -1)
+  end)
+  map("q", "Discard staged changes", function()
+    view.session.close()
+  end)
+end
+
+local function restore(view)
+  local buf = view.bufnr
+  if view.input and api.nvim_win_is_valid(view.input) then
+    api.nvim_win_close(view.input, true)
+  end
+  if view.review_win and api.nvim_win_is_valid(view.review_win) then
+    api.nvim_win_hide(view.review_win)
+  end
+  if views[buf] ~= view then
+    return
+  end
+  views[buf] = nil
+  if not api.nvim_buf_is_loaded(buf) then
+    return
+  end
+  vim.b[buf].sqlserver_edit_data = nil
+  if view.cursor_event then
+    api.nvim_del_autocmd(view.cursor_event)
+  end
+  api.nvim_buf_call(buf, function()
+    for key, previous in pairs(view.maps) do
+      pcall(vim.keymap.del, "n", key, { buffer = buf })
+      if previous then
+        vim.fn.mapset("n", false, previous)
+      end
+    end
+  end)
+  api.nvim_buf_clear_namespace(buf, namespace, 0, -1)
+  results.display_edits(buf)
+  if api.nvim_win_is_valid(view.winid) and api.nvim_win_get_buf(view.winid) == buf then
+    api.nvim_win_call(view.winid, function()
+      vim.fn.winrestview(view.original_position)
+    end)
+  end
+end
+
+function M.open_review(result_bufnr, session, buf)
+  local view = views[result_bufnr]
+  assert(view and view.session == session and vim.fn.bufwinid(result_bufnr) ~= -1, "The edit session was closed")
   if view.review_win and api.nvim_win_is_valid(view.review_win) then
     api.nvim_win_hide(view.review_win)
   end
@@ -348,37 +349,56 @@ function M.open_review(edit_bufnr, buf)
   return view.review_win
 end
 
-function M.open(result_bufnr, session, opts)
-  local winid = vim.fn.bufwinid(result_bufnr)
-  if winid == -1 then
+local function same_row(original, current)
+  if not current or not original or #original ~= #current.cells then
+    return false
+  end
+  for i, cell in ipairs(original) do
+    local fresh = current.cells[i]
+    if
+      cell_value(cell) ~= cell_value(fresh)
+      or (cell.completeness and cell.completeness ~= "complete")
+      or (fresh.completeness and fresh.completeness ~= "complete")
+    then
+      return false
+    end
+  end
+  return true
+end
+
+function M.open(bufnr, session, opts)
+  if
+    api.nvim_get_current_buf() ~= bufnr
+    or api.nvim_get_current_win() ~= opts.winid
+    or not vim.deep_equal(api.nvim_win_get_cursor(0), opts.cursor)
+  then
     session.close()
     return false
   end
-  local bufnr = api.nvim_create_buf(false, true)
   local initial = session.snapshot()
+  local line = opts.cursor[1]
+  local column, original = results.edit_position(bufnr, opts.cursor)
+  if opts.action == "enter" then
+    local row = initial.rows[line - 2]
+    if not can_edit(initial, row, initial.columns[column], row and row.cells[column]) then
+      session.close()
+      require("sqlserver").commands.inspect_result_cell()
+      return false
+    end
+  end
   local view = {
     bufnr = bufnr,
-    history = {},
-    result_bufnr = result_bufnr,
+    winid = opts.winid,
     session = session,
     review = opts.review,
-    max_cell_width = opts.max_cell_width,
-    original_rows = #initial.rows,
-    hidden_rows = initial.row_count - #initial.rows,
+    maps = {},
+    history = {},
+    original_position = vim.fn.winsaveview(),
   }
   views[bufnr] = view
   session._on_close(function()
-    views[bufnr] = nil
     vim.schedule(function()
-      if view.input and api.nvim_win_is_valid(view.input) then
-        api.nvim_win_close(view.input, true)
-      end
-      if view.review_win and api.nvim_win_is_valid(view.review_win) then
-        api.nvim_win_hide(view.review_win)
-      end
-      if api.nvim_buf_is_valid(bufnr) then
-        api.nvim_buf_delete(bufnr, { force = true })
-      end
+      restore(view)
     end)
   end)
   local ok, err = pcall(function()
@@ -388,28 +408,25 @@ function M.open(result_bufnr, session, opts)
       bg = vim.o.background == "dark" and "#452932" or "#ffe1e3",
       fg = vim.o.background == "dark" and "#ef818a" or "#aa263c",
     })
-    api.nvim_buf_set_name(bufnr, ("sqlserver-edit-data://result/%d"):format(result_bufnr))
     vim.b[bufnr].sqlserver_edit_data = true
-    vim.bo[bufnr].filetype = "sqlserver-result"
-    vim.bo[bufnr].bufhidden = "wipe"
-    view.winid = windows.grid(bufnr)
     render(view, initial)
-    api.nvim_create_autocmd("BufWipeout", {
-      buffer = bufnr,
-      once = true,
-      callback = session.close,
-    })
     mappings(view)
-    focus(view, 3, 1)
+    if not column or not focus(view, line, column) then
+      focus(view, 3, 1)
+    end
     highlight_cell(view)
-    api.nvim_create_autocmd("CursorMoved", {
+    view.cursor_event = api.nvim_create_autocmd("CursorMoved", {
       buffer = bufnr,
       callback = function()
-        if api.nvim_get_current_win() == view.winid then
-          highlight_cell(view)
-        end
+        view.winid = api.nvim_get_current_win()
+        highlight_cell(view)
       end,
     })
+    if opts.action and opts.action ~= "insert" and not same_row(original, initial.rows[line - 2]) then
+      vim.notify("The result changed. Check the refreshed row and repeat the edit.", vim.log.levels.WARN)
+      return
+    end
+    M.perform(opts.action)
   end)
   if not ok then
     session.close()

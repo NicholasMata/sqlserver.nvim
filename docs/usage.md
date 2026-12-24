@@ -229,10 +229,11 @@ enabled, result values remain checked while the column header is excluded.
 | Normal | `<keymap_prefix>o` | `ShowQuery` | Focus or restore the source query |
 | Normal, Visual | `]c` | — | Move to the next result column |
 | Normal, Visual | `[c` | — | Move to the previous result column |
-| Normal | `<CR>` / `<keymap_prefix>v` | `InspectCell` | Inspect the selected cell in a focused float |
+| Normal | `i` / `<CR>` | `EditData` | Edit a cell in place. Enter inspects read-only cells |
+| Normal | `<keymap_prefix>v` | `InspectCell` | Inspect the selected cell in a focused float |
 | Normal | `<keymap_prefix>V` | `InspectCellBuffer` | Open the selected cell in a regular read-only buffer |
 | Normal | — | `InspectCellXml` / `InspectCellJson` | Inspect with an explicit XML or JSON filetype |
-| Normal | `K` | — | Inspect the current column's SQL type and metadata |
+| Normal | `K` | — | Inspect column metadata or show actions while editing |
 | Normal | `<keymap_prefix>y` | `CopyResults` | Copy the current result set with headers as HTML and TSV |
 | Normal | `<keymap_prefix>Y` | `CopyExecutionResults` | Copy all result sets from this execution as HTML and TSV |
 | Normal | `yic` | `CopyResultCell` | Yank the complete value under the cursor |
@@ -257,8 +258,8 @@ selection: use `"+yic` for the system clipboard, `"*yic` for the primary
 selection, or a prefix such as `"ayic` for a named register. Plain `yic` uses
 the unnamed register and follows the user's `clipboard` option.
 
-Press Enter on any result cell to open its retained representation in a
-read-only float. Use normal text movement and scrolling; `q` or Escape closes
+Use `<keymap_prefix>v` or `:SQLServer InspectCell` to inspect any cell in a
+read-only float. Enter also inspects cells that cannot be edited. Use normal text movement and scrolling; `q` or Escape closes
 it and restores the originating cell when that result window still exists.
 `<keymap_prefix>o` opens the same value in a regular buffer, preserving its current presentation
 and cursor. From the results grid, use `<keymap_prefix>V` or
@@ -350,11 +351,14 @@ appear as trailing-whitespace markers; other windows retain their own setting.
 
 ### Edit Data
 
-From a result buffer, run `:SQLServer EditData` to stage edits. The source
-query must still use the live connection and database that produced the
-result. SQL Tools Service runs the original, retained SELECT in an isolated
-edit session and presents fresh rows. Opening the edit session preserves the
-original result and its export locator.
+Move to a result cell and press `i` or Enter to edit it. You can also start
+with `o`, `dd`, or `X`. The first edit starts an isolated SQL Tools Service
+session in the existing results grid. Use `:SQLServer EditData` to start
+the session without changing a value.
+
+The source query must still use the connection and database that produced
+the result. The service reruns the retained SELECT. If the selected row
+changes, check the refreshed data and repeat the action on the intended row.
 
 This query can open Edit Data when `ID` is the table's primary key.
 
@@ -370,8 +374,7 @@ qualifying a column. Edit Data reports an eligibility error for wildcards,
 TOP, DISTINCT, aliases, computed projections, joins, subqueries, hints, and
 multiple statements or result sets.
 
-The editing grid fills about 90% of the editor. The top bar counts pending
-rows. A `~` marks an update, `+` marks an insert, and `−` marks a deletion.
+The results winbar counts pending rows. A `~` marks an update, `+` marks an insert, and `−` marks a deletion.
 Changed cells are highlighted and deleted values appear struck through.
 
 | Key | Action |
@@ -385,11 +388,15 @@ Changed cells are highlighted and deleted values appear struck through.
 | `u` | Undo the latest staged edit, insert, or deletion |
 | `K` | Open actions, including reverting a cell or an entire row |
 | `gs` or Ctrl-S | Generate and review SQL |
-| `q` | Close the grid and discard staged changes |
+| `q` | Discard staged changes and restore the original results |
 
 While editing a value, use Ctrl-U to clear the text before the cursor.
 Enter stages the value and Esc cancels the cell edit. Tab and Shift-Tab
 stage it and continue editing in the adjacent column.
+
+Cell inspection, `yic`, and Visual-mode copying use the displayed values.
+Full-result copies and exports use the original execution. Close the edit
+session before exporting a Visual selection from the original result.
 
 A declared primary key must be present in the fresh results to update or delete
 existing rows. The pinned service cannot reliably script `decimal`, `numeric`,
@@ -637,7 +644,7 @@ scope, screenshot, and configuration.
 | `RefreshCache` | Refresh metadata and IntelliSense caches |
 | `EditConnections` | Edit connection profiles |
 | `ExportQueryResults` | Export the current result set |
-| `EditData` | Open an isolated edit session from an eligible result |
+| `EditData` | Start editing in the existing results grid |
 | `CancelEditData` | Cancel script generation and keep pending edits |
 | `CloseEditData` | Close the edit session and discard pending edits |
 | `ShowResults` | Focus or reopen the current SQL buffer's active execution |
