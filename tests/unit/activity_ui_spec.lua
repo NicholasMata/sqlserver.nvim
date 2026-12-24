@@ -145,4 +145,39 @@ T["Workspace winbar formats configurable connection identity"] = function()
   }) == "localhost / master")
 end
 
+T["Integrated authentication renders without a username"] = function()
+  status_ui.setup()
+  for _, username in ipairs({ vim.NIL, "", false }) do
+    local connection = {
+      authenticationType = "Integrated",
+      username = username or nil,
+      user = username or nil,
+      server = "localhost",
+      database = "master",
+    }
+    local workspace = {
+      get_connection = function()
+        return connection
+      end,
+      get_active_operation = function() end,
+      is_refreshing = function()
+        return false
+      end,
+      get_state = function()
+        return workspace_module.states.connected
+      end,
+    }
+    assert(status_ui.format_identity(connection, { "username", "server", "database" }) == "localhost / master")
+    assert(status_ui.render(workspace) == "localhost / master  Ready ●")
+    local winbar = status_ui.render_winbar(workspace)
+    local evaluated = vim.api.nvim_eval_statusline(winbar, { use_winbar = true }).str
+    assert(evaluated:find("localhost / master", 1, true))
+    assert(evaluated:find("Ready ●", 1, true))
+  end
+  assert(status_ui.format_identity({ username = vim.NIL, user = "domain\\user", server = "localhost" }, {
+    "username",
+    "server",
+  }) == "domain\\user@localhost")
+end
+
 return T

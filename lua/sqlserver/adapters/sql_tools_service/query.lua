@@ -2,6 +2,7 @@ local utils = require("sqlserver.utils")
 local result_cells = require("sqlserver.adapters.sql_tools_service.result_cells")
 local connection_profiles = require("sqlserver.connections.profiles")
 local edit_data = require("sqlserver.adapters.sql_tools_service.edit_data")
+local connection_metadata = require("sqlserver.adapters.sql_tools_service.connection_metadata")
 local plans = require("sqlserver.adapters.sql_tools_service.plans")
 
 local M = {}
@@ -231,9 +232,15 @@ function M.create(bufnr, client, timeouts)
 
   return {
     owner_uri = owner_uri,
-    fetch_result_rows_async = M.get_result_rows_async,
     create_edit_session = function(edit_owner_uri)
       return edit_data.create(client, bufnr, owner_uri, edit_owner_uri, timeouts)
+    end,
+    fetch_result_rows_async = function(locator, columns)
+      local query_id = locator._sqlserver_query_id
+      if query_id and query_id ~= active_query_id then
+        error("These query results are no longer available for copying", 0)
+      end
+      return M.get_result_rows_async(locator, columns)
     end,
 
     connect_async = function(connect_params)
@@ -253,6 +260,7 @@ function M.create(bufnr, client, timeouts)
         end
         error("Could not connect: " .. notification_error.message, 0)
       end
+      result = connection_metadata.normalize_completion(result)
       if result and type(result.errorMessage) == "string" then
         error(connection_profiles.failure(result.errorMessage, connection), 0)
       end

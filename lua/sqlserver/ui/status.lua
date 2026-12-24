@@ -65,14 +65,18 @@ local function truncate(value, max_width)
   return result .. "…"
 end
 
+local function identity_value(value)
+  return type(value) == "string" and value ~= "" and value or nil
+end
+
 local function render_identity(connection, fields, max_width)
   if not connection then
     return ""
   end
   local values = {
-    username = connection.username or connection.user,
-    server = connection.server,
-    database = connection.database,
+    username = identity_value(connection.username) or identity_value(connection.user),
+    server = identity_value(connection.server),
+    database = identity_value(connection.database),
   }
   local function render(server)
     local parts = {}

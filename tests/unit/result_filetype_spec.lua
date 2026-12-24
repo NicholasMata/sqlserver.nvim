@@ -85,13 +85,15 @@ T["Result filetype should install buffer-local mappings"] = require("tests.helpe
   assert(prefixed_mappings["Next SQL execution"])
   assert(prefixed_mappings["Previous SQL execution"])
   assert(prefixed_mappings["Remove SQL result"])
-  assert(not prefixed_mappings["Copy raw SQL result cell"])
+  assert(vim.fn.maparg("<leader>dy", "n", false, true).desc == "Copy SQL result as HTML and TSV")
+  assert(vim.fn.maparg("<leader>dY", "n", false, true).desc == "Copy all SQL execution results as HTML and TSV")
+  assert(vim.fn.maparg("<leader>dY", "x", false, true).buffer ~= 1)
   local visual_mappings = {}
   for _, mapping in ipairs(vim.api.nvim_buf_get_keymap(result_buffer, "x")) do
     visual_mappings[mapping.desc] = true
   end
   assert(visual_mappings["Export selected SQL result cells"])
-  assert(visual_mappings["Copy selected SQL result cells as HTML"])
+  assert(visual_mappings["Copy selected SQL result cells as HTML and TSV"])
 
   vim.keymap.set("n", "h", "0", { buffer = result_buffer, desc = "User result motion" })
   require("sqlserver.results.ui.keymaps").configure({ cell_navigation = false })

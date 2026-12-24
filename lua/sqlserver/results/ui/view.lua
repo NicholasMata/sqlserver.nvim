@@ -2,7 +2,7 @@ local renderer = require("sqlserver.results.ui.renderer")
 local sticky_header = require("sqlserver.results.ui.sticky_header")
 local column_info = require("sqlserver.results.ui.column_info")
 local result_selection = require("sqlserver.results.selection")
-local result_html = require("sqlserver.results.html")
+local result_clipboard = require("sqlserver.results.clipboard")
 local clipboard = require("sqlserver.platform.clipboard")
 local result_winbar = require("sqlserver.results.ui.winbar")
 local result_source = require("sqlserver.results.ui.source")
@@ -615,22 +615,73 @@ function M.visual_selection()
   )
 end
 
-function M.copy_selection_as_html()
-  local session = result_sessions[vim.api.nvim_get_current_buf()]
-  if not session then
-    return false, "Go to a query result buffer to copy a selection"
+local function execution_results(execution)
+  local results = {}
+  for _, bufnr in ipairs(execution.buffers) do
+    local retained = result_sessions[bufnr]
+    if retained and retained.result_set and vim.api.nvim_buf_is_valid(bufnr) then
+      results[#results + 1] = retained.result_set
+    end
   end
-  local selection, selection_error = M.visual_selection()
-  if not selection then
-    return false, selection_error
+  return results
+end
+
+local function copy_results_async(scope, fetch_rows, timeout)
+  local bufnr = vim.api.nvim_get_current_buf()
+  local session = result_sessions[bufnr]
+  if not session or session.plan then
+    return false, "Go to a query result buffer to copy results"
   end
-  local ok, clipboard_error = clipboard.copy_html(result_html.render(session.result_set, selection))
+  local copied
+  if scope == "execution" then
+    local results = execution_results(session.execution)
+    copied = result_clipboard.render_execution_async(results, fetch_rows)
+    -- A result may have been removed while waiting for another page.
+    if #execution_results(session.execution) ~= #results then
+      return false, "The execution's results changed while copying"
+    end
+  else
+    local selection
+    if scope == "selection" then
+      local err
+      selection, err = M.visual_selection()
+      if not selection then
+        return false, err
+      end
+    end
+    copied = result_clipboard.render_async(session.result_set, selection, fetch_rows)
+  end
+  if result_sessions[bufnr] ~= session then
+    return false, "The query result is no longer available"
+  end
+  local ok, clipboard_error, formats = clipboard.copy_results_async(copied, timeout)
   if not ok then
     return false, clipboard_error
   end
-  local rows = selection.row_end - selection.row_start + 1
-  local columns = selection.column_end - selection.column_start + 1
-  return true, nil, { rows = rows, columns = columns }
+  return true,
+    nil,
+    { rows = copied.rows, columns = copied.columns, result_sets = copied.result_sets, formats = formats }
+end
+
+local copying = false
+
+---@param scope "selection"|"result"|"execution"
+---@param timeout? integer|false
+function M.copy_results_async(scope, fetch_rows, timeout)
+  if copying then
+    return false, "A result copy is already in progress"
+  end
+  copying = true
+  local completed, ok, err, copied = pcall(copy_results_async, scope, fetch_rows, timeout)
+  copying = false
+  if not completed then
+    local reason = tostring(ok)
+    if reason:find("memory", 1, true) or reason:find("overflow", 1, true) then
+      return false, "The results may be too large to copy. Try copying fewer rows or exporting the results."
+    end
+    return false, "Could not prepare results for copying. " .. reason
+  end
+  return ok, err, copied
 end
 
 local function select_execution(offset, open_results_in)

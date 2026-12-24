@@ -18,6 +18,16 @@ later releases.
   changes inline and generate SQL for review and manual execution. Updates
   and deletes require a verified primary key.
 
+- Copy the current result set with `:SQLServer CopyResults` or Normal-mode
+  `<keymap_prefix>y`, including cached rows beyond the grid's display limit.
+  Use `:SQLServer CopyExecutionResults` or `<keymap_prefix>Y` for all result
+  sets from that execution. Visual-mode `<keymap_prefix>y` copies the
+  selection. All three include headers and offer HTML and
+  plain-text TSV together on macOS, Windows, and Linux with CopyQ. Linux
+  users with only `wl-copy` or `xclip` now get TSV only.
+- Run clipboard writes asynchronously and report failed or interrupted
+  copies. Set `timeouts.clipboard` to adjust the 10-second write timeout.
+
 - Group Job and Alert Properties in compact windows beside Object Explorer.
   Show the alert trigger, response, and activity first, with `d` to reveal
   more properties.
@@ -73,6 +83,9 @@ later releases.
   each result set returned by the `execute()` Lua API.
 
 ### Fixed
+
+- Handle missing, empty, and JSON-null usernames from integrated authentication
+  without crashing the workspace winbar.
 
 - Fix managed SQL Tools Service installation on Windows when Neovim is
   launched from PowerShell 7.
