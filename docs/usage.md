@@ -374,7 +374,9 @@ qualifying a column. Edit Data reports an eligibility error for wildcards,
 TOP, DISTINCT, aliases, computed projections, joins, subqueries, hints, and
 multiple statements or result sets.
 
-The results winbar counts pending rows. A `~` marks an update, `+` marks an insert, and `−` marks a deletion.
+The results winbar counts pending rows. The grid reserves space for row
+markers from the start so columns stay aligned while editing. A `~` marks
+an update, `+` marks an insert, and `−` marks a deletion.
 Changed cells are highlighted and deleted values appear struck through.
 
 | Key | Action |

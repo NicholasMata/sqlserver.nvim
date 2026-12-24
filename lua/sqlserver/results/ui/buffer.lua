@@ -4,11 +4,8 @@ local function configure_window(winid)
   vim.api.nvim_set_option_value("wrap", false, { win = winid })
   vim.api.nvim_set_option_value("cursorline", true, { win = winid })
   vim.api.nvim_set_option_value("list", false, { win = winid })
-  vim.api.nvim_set_option_value(
-    "signcolumn",
-    vim.b[vim.api.nvim_win_get_buf(winid)].sqlserver_edit_data and "yes" or "no",
-    { win = winid }
-  )
+  -- Reserve one sign column so staged row markers never move the cells.
+  vim.api.nvim_set_option_value("signcolumn", "yes", { win = winid })
 end
 
 function M.setup(bufnr)

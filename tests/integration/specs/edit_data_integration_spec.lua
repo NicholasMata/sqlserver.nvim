@@ -145,6 +145,13 @@ T["Edit Data reviews in an unconnected scratch popup and returns without applyin
   vim.api.nvim_win_set_cursor(0, { 3, 0 })
   press("]c")
   local position = vim.api.nvim_win_get_cursor(0)
+  local function cell_column()
+    vim.cmd.redraw()
+    return vim.fn.screenpos(edit_win, position[1], position[2] + 1).col
+  end
+  local original_column = cell_column()
+  assert(original_column > 0)
+  eq(vim.wo[edit_win].signcolumn, "yes")
   press("i")
   assert(
     vim.wait(30000, function()
@@ -153,6 +160,7 @@ T["Edit Data reviews in an unconnected scratch popup and returns without applyin
     "Inline editor did not open"
   )
   assert(edit_view.is_open(bufnr))
+  eq(cell_column(), original_column)
   eq(vim.api.nvim_win_get_buf(edit_win), bufnr)
   eq(vim.api.nvim_get_current_line(), "First")
   local function pending(count)
@@ -162,6 +170,7 @@ T["Edit Data reviews in an unconnected scratch popup and returns without applyin
       end, 10),
       "Incorrect pending row count"
     )
+    eq(cell_column(), original_column)
   end
   eq(vim.api.nvim_win_get_config(0).relative, "win")
   vim.api.nvim_buf_set_lines(0, 0, -1, false, { "Inline" })
@@ -204,6 +213,7 @@ T["Edit Data reviews in an unconnected scratch popup and returns without applyin
   )
   eq(vim.api.nvim_get_current_win(), edit_win)
   eq(vim.api.nvim_win_get_cursor(0), position)
+  eq(cell_column(), original_column)
   eq(vim.api.nvim_buf_get_lines(bufnr, 0, -1, false), lines_before)
   eq(vim.fn.maparg("K", "n", false, true).desc, "Show SQL result column type")
   assert(vim.bo.readonly and not vim.bo.modifiable)

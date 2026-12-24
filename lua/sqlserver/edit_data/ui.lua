@@ -350,7 +350,6 @@ local function restore(view)
   if not api.nvim_buf_is_loaded(buf) then
     return
   end
-  vim.b[buf].sqlserver_edit_data = nil
   if view.cursor_event then
     api.nvim_del_autocmd(view.cursor_event)
   end
@@ -430,7 +429,6 @@ function M.open(bufnr, session, opts)
       bg = vim.o.background == "dark" and "#452932" or "#ffe1e3",
       fg = vim.o.background == "dark" and "#ef818a" or "#aa263c",
     })
-    vim.b[bufnr].sqlserver_edit_data = true
     render(view, initial)
     mappings(view)
     if not column or not focus(view, line, column) then

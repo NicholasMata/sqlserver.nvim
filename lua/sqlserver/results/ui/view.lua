@@ -240,9 +240,6 @@ function M.display_edits(bufnr, snapshot)
   write_grid(bufnr, rendered)
   vim.bo[bufnr].modifiable = false
   vim.bo[bufnr].readonly = true
-  for _, win in ipairs(vim.fn.win_findbuf(bufnr)) do
-    vim.wo[win].signcolumn = snapshot and "yes" or "no"
-  end
   vim.schedule(sticky_header.refresh)
   M.refresh_current_cell(bufnr)
   return rendered.cell_ranges
