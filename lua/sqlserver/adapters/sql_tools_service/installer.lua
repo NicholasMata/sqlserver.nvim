@@ -2,7 +2,7 @@ local utils = require("sqlserver.utils")
 
 local M = {}
 
-M.default_version = "6.0.20260902.1"
+M.default_version = "6.0.20261214.1"
 
 local platforms = {
   Windows = { arm64 = "win-arm64-net10.0.zip", x64 = "win-x64-net10.0.zip", x86 = "win-x86-net10.0.zip" },

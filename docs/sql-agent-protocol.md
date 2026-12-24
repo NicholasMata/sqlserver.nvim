@@ -1,6 +1,6 @@
 # SQL Agent protocol observations
 
-These observations come from the pinned SQL Tools Service `6.0.20260902.1`
+These observations come from the pinned SQL Tools Service `6.0.20261214.1`
 against the isolated SQL Server 2022 integration fixtures. The tests in
 `tests/integration/specs/agent_fixture_protocol_spec.lua` and
 `tests/agent_unavailable/test_agent_unavailable.lua` keep the behavior

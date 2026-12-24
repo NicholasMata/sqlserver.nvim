@@ -2,6 +2,27 @@ local downloader = require("sqlserver.adapters.sql_tools_service.installer")
 
 local T = MiniTest.new_set()
 
+T["The managed release resolves every supported native archive"] = function()
+  local version = "6.0.20261214.1"
+  assert(require("sqlserver.config.defaults").tools_version == version)
+  for _, asset in ipairs({
+    { "Linux", "x64", "linux-x64-net10.0.tar.gz" },
+    { "Linux", "arm64", "linux-arm64-net10.0.tar.gz" },
+    { "OSX", "x64", "osx-x64-net10.0.tar.gz" },
+    { "OSX", "arm64", "osx-arm64-net10.0.tar.gz" },
+    { "Windows", "x64", "win-x64-net10.0.zip" },
+    { "Windows", "arm64", "win-arm64-net10.0.zip" },
+    { "Windows", "x86", "win-x86-net10.0.zip" },
+  }) do
+    local release = downloader.get_release(nil, asset[1], asset[2])
+    local filename = "Microsoft.SqlTools.ServiceLayer-" .. asset[3]
+    assert(release.filename == filename)
+    assert(
+      release.url == "https://github.com/microsoft/sqltoolsservice/releases/download/" .. version .. "/" .. filename
+    )
+  end
+end
+
 T["SQL Tools Service releases should be explicit and validated"] = require("tests.helpers").async(function()
   local release = downloader.get_release("1.2.3", "Linux", "x64")
   assert(release.version == "1.2.3")

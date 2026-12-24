@@ -75,10 +75,11 @@ return {
   -- Settings passed to the SQL Server language server. See docs/lsp-settings.md
   lsp_settings = {
     format = {
-      placeSelectStatementReferencesOnNewLine = true,
-      keywordCasing = "Uppercase",
-      datatypeCasing = "Uppercase",
-      alignColumnDefinitionsInColumns = true,
+      options = {
+        keywordCasing = "Uppercase",
+        multilineSelectElementsList = true,
+        alignColumnDefinitionFields = true,
+      },
     },
   },
 
