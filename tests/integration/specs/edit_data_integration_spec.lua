@@ -195,6 +195,8 @@ T["Edit Data reviews in an unconnected scratch popup and returns without applyin
   eq(vim.bo.buftype, "nofile")
   eq(vim.bo.syntax, "sql")
   eq(vim.wo.winbar, "")
+  local title = vim.api.nvim_win_get_config(0).title[1][1]
+  assert(title:find("Review 1 change · TestDbA.dbo.EditReview", 1, true), title)
   assert(vim.bo.readonly and not vim.bo.modifiable)
   assert(not require("sqlserver.workspace.registry").get(review_bufnr))
   local lines = vim.api.nvim_buf_get_lines(review_bufnr, 0, -1, false)
@@ -204,7 +206,21 @@ T["Edit Data reviews in an unconnected scratch popup and returns without applyin
   eq(vim.api.nvim_get_current_buf(), bufnr)
   assert(not vim.api.nvim_buf_is_valid(review_bufnr))
   pending(1)
-  vim.cmd.SQLServer("CloseEditData")
+  local select = vim.ui.select
+  local choice
+  vim.ui.select = function(_, opts, done)
+    assert(opts.prompt:find("Discard changes", 1, true))
+    done(choice)
+  end
+  local ok, err = pcall(function()
+    press("q")
+    pending(1)
+    assert(edit_view.is_open(bufnr))
+    choice = "Discard changes"
+    vim.cmd.SQLServer("CloseEditData")
+  end)
+  vim.ui.select = select
+  assert(ok, err)
   assert(
     vim.wait(10000, function()
       return vim.api.nvim_get_current_buf() == bufnr and not edit_view.is_open(bufnr)
@@ -303,6 +319,136 @@ T["Edit Data rolls back a failed batch and preserves staged changes"] = helpers.
   check.dispose()
   session.close()
   query(source, "DROP TABLE dbo.ApplyRollback").dispose()
+end)
+
+T["Edit Data rejects concurrent changes before applying any staged edits"] = helpers.async(function()
+  local source = integration.new_query_buffer()
+  integration.connect(source, "TestDbA")
+  query(
+    source,
+    [[DROP TABLE IF EXISTS dbo.EditConflict;
+    CREATE TABLE dbo.EditConflict(ID int PRIMARY KEY, Qty int, Notes nvarchar(40));
+    INSERT dbo.EditConflict VALUES(1,10,NULL),(2,20,N'initial');]]
+  ).dispose()
+  local sql = "SELECT ID, Qty, Notes FROM dbo.EditConflict ORDER BY ID"
+  local session = edit(show(source, query(source, sql)))
+  local rows = session.snapshot().rows
+  change(session, "update", { row_id = rows[1].id, column_id = 1, value = "50" })
+  change(session, "delete", { row_id = rows[2].id })
+  local approved = review(session)
+  query(source, "UPDATE dbo.EditConflict SET Notes = N'changed elsewhere' WHERE ID = 2").dispose()
+  local ok, err = pcall(integration.await, function(done)
+    session._apply(approved.sql, done)
+  end)
+  assert(not ok and tostring(err):find("changed or was removed", 1, true), tostring(err))
+  eq(session.snapshot().pending_count, 2)
+  local check = query(source, sql)
+  eq(check.result_sets[1].rows[1][2].display_value, "10")
+  eq(check.result_sets[1].rows[2][3].display_value, "changed elsewhere")
+  check.dispose()
+  session.close()
+  query(source, "DROP TABLE dbo.EditConflict").dispose()
+end)
+
+T["Edit Data groups visual changes, paste and duplicate with undo and redo"] = helpers.async(function()
+  local source = integration.new_query_buffer()
+  integration.connect(source, "TestDbA")
+  query(
+    source,
+    [[DROP TABLE IF EXISTS dbo.EditBulk;
+    CREATE TABLE dbo.EditBulk(ID int IDENTITY PRIMARY KEY, Label nvarchar(50), Qty int, Total AS Qty*2);
+    INSERT dbo.EditBulk VALUES(N'Alpha',1),(N'Beta',2);]]
+  ).dispose()
+  local sql = "SELECT ID, Label, Qty, Total FROM dbo.EditBulk ORDER BY ID"
+  local buf = show(source, query(source, sql))
+  local function press(key, mode)
+    vim.fn.maparg(key, mode or "n", false, true).callback()
+  end
+  local function pending(n)
+    assert(
+      vim.wait(15000, function()
+        return view.render_winbar(buf):find(n .. " pending", 1, true)
+      end, 10),
+      vim.fn.execute("messages")
+    )
+  end
+  local function line(index)
+    return vim.api.nvim_buf_get_lines(buf, index + 1, index + 2, false)[1]
+  end
+  vim.api.nvim_win_set_cursor(0, { 3, 0 })
+  press("yy")
+  pending(1)
+  assert(line(3):find("Alpha", 1, true), line(3))
+  press("u")
+  pending(0)
+  eq(vim.api.nvim_buf_line_count(buf), 4)
+  press("<C-r>")
+  pending(1)
+  assert(line(3):find("Alpha", 1, true), line(3))
+  press("u")
+  pending(0)
+  vim.api.nvim_win_set_cursor(0, { 3, 0 })
+  press("]c")
+  vim.cmd("normal! vj")
+  press("c", "x")
+  vim.api.nvim_buf_set_lines(0, 0, -1, false, { "Shared" })
+  press("<CR>", "i")
+  pending(2)
+  for i = 1, 2 do
+    assert(line(i):find("Shared", 1, true), line(i))
+  end
+  press("u")
+  pending(0)
+  assert(line(1):find("Alpha", 1, true) and line(2):find("Beta", 1, true))
+  vim.cmd("normal! 3GVj")
+  press("d", "x")
+  pending(2)
+  press("u")
+  pending(0)
+  vim.api.nvim_win_set_cursor(0, { 3, 0 })
+  press("]c")
+  local saved = vim.fn.getreginfo("a")
+  vim.fn.setreg("a", "Green\t5\r\nBlue\t6\r\n")
+  vim.cmd('normal "ap')
+  vim.fn.setreg("a", saved)
+  pending(2)
+  assert(line(1):find("Green", 1, true) and line(2):find("Blue", 1, true))
+  press("u")
+  pending(0)
+  press("<C-r>")
+  pending(2)
+  vim.api.nvim_win_set_cursor(0, { 3, 0 })
+  press("yy")
+  pending(3)
+  press("u")
+  pending(2)
+  press("<C-r>")
+  pending(3)
+  press("gs")
+  assert(
+    vim.wait(20000, function()
+      return vim.api.nvim_get_current_buf() ~= buf
+    end),
+    vim.fn.execute("messages")
+  )
+  local before = view.provenance(buf).execution_id
+  press("<C-s>")
+  assert(
+    vim.wait(20000, function()
+      return view.provenance(buf).execution_id ~= before
+    end),
+    vim.fn.execute("messages")
+  )
+  local check = query(source, sql)
+  local rows = check.result_sets[1].rows
+  eq(rows[1][2].display_value, "Green")
+  eq(rows[2][3].display_value, "6")
+  eq(rows[2][4].display_value, "12")
+  eq(#rows, 3)
+  eq(rows[3][2].display_value, "Green")
+  eq(rows[3][4].display_value, "10")
+  check.dispose()
+  query(source, "DROP TABLE dbo.EditBulk").dispose()
 end)
 
 return T

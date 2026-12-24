@@ -352,8 +352,8 @@ appear as trailing-whitespace markers; other windows retain their own setting.
 ### Edit Data
 
 Move to a result cell and press `i` or Enter to edit it. You can also start
-with `o`, `dd`, or `X`. The first edit starts an isolated SQL Tools Service
-session in the existing results grid. Use `:SQLServer EditData` to start
+with `o`, `yy`, `dd`, `X`, `p`, or a Visual selection. The first edit starts an isolated
+SQL Tools Service session in the existing results grid. Use `:SQLServer EditData` to start
 the session without changing a value.
 
 The source query must still use the connection and database that produced
@@ -385,16 +385,38 @@ Changed cells are highlighted and deleted values appear struck through.
 | `j` / `k` | Move between rows |
 | `i` or Enter | Edit the current value in place |
 | `o` | Append a row and edit its first writable cell |
+| `yy` | Duplicate a row, leaving generated columns and primary keys for the service or user to supply |
+| `p` | Paste tab-separated values from the system clipboard starting at this cell |
 | `dd` | Mark an unchanged row for deletion or discard a new row |
 | `X` | Set a nullable cell to SQL NULL |
-| `u` | Undo the latest staged edit, insert, or deletion |
+| Visual `c` | Enter one value for all selected cells |
+| Visual `X` | Set all selected nullable cells to SQL NULL |
+| Visual `d` | Mark all selected rows for deletion |
+| `u` / Ctrl-R | Undo or redo one staged action, including a whole paste or selection |
 | `K` | Open actions, including reverting a cell or an entire row |
 | `gs` or Ctrl-S | Generate and review SQL |
-| `q` | Discard staged changes and restore the original results |
+| `q` | Leave editing and restore the original results. Confirm before discarding pending changes |
 
 While editing a value, use Ctrl-U to clear the text before the cursor.
 Enter stages the value and Esc cancels the cell edit. Tab and Shift-Tab
 stage it and continue editing in the adjacent column.
+
+To change a column across two rows, move to the first cell, press `vj`
+then `c`, type the new value and press Enter. Visual edits use the rectangle
+between the first and last selected cells. Visual `d` affects whole rows.
+Undo the existing changes on a row before marking it for deletion.
+
+For spreadsheet paste, copy a rectangle **without headers**. Press `p` on
+the upper-left destination cell. Use a named register such as `"ap` to
+paste from register `a`. Quoted tabs, line breaks and escaped quotes are
+supported. An empty field is empty text and `NULL` is literal text. Use
+`X` for a database null. Paste can append rows beyond the last result
+when all rows are displayed. It rejects uneven rows, read-only targets
+and values extending past the final column.
+
+Duplicate copies the complete writable non-key values. If the table
+uses a manually assigned key, fill in the new key before review.
+Ctrl-R replays an undone gesture until you stage another change.
 
 Cell inspection, `yic`, and Visual-mode copying use the displayed values.
 Full-result copies and exports use the original execution. Close the edit
@@ -406,15 +428,22 @@ existing rows. The pinned service cannot reliably script `decimal`, `numeric`,
 when the service supports them.
 
 Press `gs` to review the generated statements in a read-only popup. The
-popup has no connection, winbar, or results of its own. Press `q` to go
+title shows the change count, database, schema, and table. The popup
+has no connection, winbar, or results of its own. Press `q` to go
 back with your edits staged. To change a value, edit it in the grid and
 open a new review.
 
 **Ctrl-S in the review writes to the database.** Apply rechecks the source
 connection, target table, and declared primary key, then sends the reviewed
 statements together in one transaction on an isolated connection. Each
-statement must affect exactly one row. Updates and deletes match the
-original primary key. Other columns can change between review and apply.
+statement must affect exactly one row. Before updating or deleting, the
+plugin locks the matching rows and compares the selected columns against
+their values when editing began. If a row was removed or a value changed,
+nothing is applied. Rerun the query and review the latest data.
+
+This check uses complete values returned by SQL Tools Service. It cannot
+detect changes confined to omitted columns. Include a `rowversion` column
+in the SELECT when available to detect changes anywhere in a row.
 
 After a commit the plugin clears staged edits and reruns the retained
 SELECT in the same result buffer. A refresh failure does not undo the
@@ -423,7 +452,7 @@ the batch, correct the staged changes and review again. If the outcome
 cannot be confirmed, check the database and rerun the query before retrying.
 
 <p align="center">
-  <img src="assets/edit-data-review.png" alt="Three staged row changes behind a read-only review popup containing UPDATE, INSERT, and DELETE statements" width="1000">
+  <img src="assets/edit-data-review.png" alt="Review of four updates and one duplicate in InventoryDemo.dbo.TrailStock" width="1000">
 </p>
 
 SQL Tools Service can script an explicit SQL NULL in a text column as an
@@ -431,8 +460,8 @@ empty string. Edit Data rejects that script and keeps the changes staged so
 you can revert the affected cell before trying again.
 
 Use `:SQLServer CancelEditData` to cancel script generation and keep pending
-changes. Use `q` or `:SQLServer CloseEditData` to discard pending changes and
-close the edit session. See the [Edit Data Lua API](public-api.md#edit-data) for
+changes. Press `q` in the grid or run `:SQLServer CloseEditData` to close
+the session. With pending edits, choose **Keep editing** or **Discard changes**. See the [Edit Data Lua API](public-api.md#edit-data) for
 automation.
 
 ### Result history

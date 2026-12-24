@@ -39,7 +39,7 @@ local function floating(buf, layout, opts)
   return win
 end
 
-function M.review(sql, apply)
+function M.review(sql, snapshot, apply)
   local buf = api.nvim_create_buf(false, true)
   vim.bo[buf].bufhidden = "wipe"
   vim.bo[buf].filetype = "sqlserver-review"
@@ -56,7 +56,15 @@ function M.review(sql, apply)
     return centered(width, math.min(height, math.floor(vim.o.lines * 0.7)))
   end
   local win = floating(buf, layout, {
-    title = " Review generated SQL ",
+    title = (" Review %d %s · %s.%s.%s ")
+      :format(
+        snapshot.pending_count,
+        snapshot.pending_count == 1 and "change" or "changes",
+        snapshot.database,
+        snapshot.target.schema,
+        snapshot.target.name
+      )
+      :gsub("%c", " "),
     footer = " <C-s> apply   q back ",
     zindex = 60,
   })

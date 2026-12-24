@@ -267,6 +267,11 @@ function M.replace_result(bufnr, execution)
   return true
 end
 
+function M.retained_row(bufnr, index)
+  local session = result_sessions[bufnr]
+  return session and session.result_set and session.result_set.rows[index]
+end
+
 function M.edit_position(bufnr, cursor)
   local session = result_sessions[bufnr]
   local ranges = session and session.cell_ranges[cursor[1]]
@@ -706,12 +711,12 @@ function M.select_cell()
   return true
 end
 
-function M.visual_selection(for_copy)
+function M.visual_selection(use_displayed_rows)
   local session = result_sessions[vim.api.nvim_get_current_buf()]
   if not session or session.plan then
     return nil, "Go to a query result buffer to export a selection"
   end
-  if session.edit_result and not for_copy then
+  if session.edit_result and not use_displayed_rows then
     return nil, "Close Edit Data before exporting a selection from the original result"
   end
   local anchor = vim.fn.getpos("v")

@@ -46,7 +46,7 @@ local function tokenize(sql)
       if not value then
         return
       end
-      tokens[#tokens + 1] = { kind = kind:upper(), value = value }
+      tokens[#tokens + 1] = { kind = kind:upper(), value = value, start = index }
       index = index + #value
     end
   end
@@ -130,6 +130,7 @@ local function parse(sql, target, database, primary_key)
   end
 
   local null_columns = {}
+  local predicate_start
   if kind == "inserted" then
     if take("default") then
       if not take("values") then
@@ -170,6 +171,9 @@ local function parse(sql, target, database, primary_key)
     if #primary_key == 0 or not take("where") then
       return
     end
+    -- Keep only the validated predicate, including the service's exact literals.
+    -- A text value may itself contain the words WHERE or AND.
+    predicate_start = tokens[index - 1].start + #"where"
     local remaining = {}
     for _, name in ipairs(primary_key) do
       remaining[name] = true
@@ -201,7 +205,7 @@ local function parse(sql, target, database, primary_key)
   end
   take(";")
   if not tokens[index] then
-    return kind, null_columns
+    return kind, null_columns, predicate_start and sql:sub(predicate_start):gsub(";%s*$", "")
   end
 end
 
@@ -210,14 +214,17 @@ function M.validate(statements, target, database, pending, expected_nulls)
   for _, kind in pairs(pending) do
     expected[kind] = (expected[kind] or 0) + 1
   end
-  local observed_nulls = {}
+  local observed_nulls, predicates = {}, {}
   for _, sql in ipairs(statements) do
-    local kind, null_columns
+    local kind, null_columns, predicate
     if type(sql) == "string" then
-      kind, null_columns = parse(sql, target, database, target.primary_key)
+      kind, null_columns, predicate = parse(sql, target, database, target.primary_key)
     end
     if not kind or not expected[kind] then
       return nil, "The generated SQL does not match the target table, verified primary key, and pending edits"
+    end
+    if predicate then
+      predicates[#predicates + 1] = predicate
     end
     expected[kind] = expected[kind] - 1
     if expected[kind] == 0 then
@@ -235,12 +242,13 @@ function M.validate(statements, target, database, pending, expected_nulls)
   if not vim.deep_equal(observed_nulls, expected_nulls or {}) then
     return nil, "SQL Tools Service did not preserve SQL NULL values in the generated script"
   end
-  return table.concat(
+  local reviewed = table.concat(
     vim.tbl_map(function(sql)
       return sql:match(";%s*$") and sql or (sql .. ";")
     end, statements),
     "\n\n"
   )
+  return reviewed, nil, predicates
 end
 
 return M

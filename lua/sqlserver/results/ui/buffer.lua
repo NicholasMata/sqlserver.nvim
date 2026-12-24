@@ -36,7 +36,11 @@ function M.setup(bufnr)
     "silent! nunmap <buffer> X",
     "silent! nunmap <buffer> o",
     "silent! nunmap <buffer> dd",
-
+    "silent! nunmap <buffer> yy",
+    "silent! nunmap <buffer> p",
+    "silent! xunmap <buffer> c",
+    "silent! xunmap <buffer> X",
+    "silent! xunmap <buffer> d",
     "silent! nunmap <buffer> yic",
     "silent! nunmap <buffer> h",
     "silent! nunmap <buffer> j",

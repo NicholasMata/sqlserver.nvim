@@ -13,10 +13,9 @@ T["Validates generated scripts while preserving service SQL"] = function()
     "UPDATE [dbo].[Workers] SET [Name] = N'Example '' WHERE fake' WHERE ([ID] = 2) AND ([Team] = N'North')",
     "DELETE FROM [dbo].[Workers] WHERE ([ID] = 3) AND ([Team] = N'South')",
   }
-  eq(
-    script.validate(statements, target, "Sample", { "inserted", "updated", "deleted" }),
-    table.concat(statements, ";\n\n") .. ";"
-  )
+  local reviewed, _, predicates = script.validate(statements, target, "Sample", { "inserted", "updated", "deleted" })
+  eq(reviewed, table.concat(statements, ";\n\n") .. ";")
+  eq(predicates, { " ([ID] = 2) AND ([Team] = N'North')", " ([ID] = 3) AND ([Team] = N'South')" })
   local decimal = "UPDATE [dbo].[Workers] SET [Pay] = CAST(13.45 AS MONEY) "
     .. "WHERE ([ID] = CAST(2.00 AS DECIMAL(10, 2))) AND ([Team] = N'North')"
   assert(script.validate({ decimal }, target, "Sample", { "updated" }))
@@ -169,6 +168,7 @@ T["Apply consumes a verified review once and blocks retries after an uncertain w
     script_async = function()
       return { statement }
     end,
+    check_originals_async = function() end,
     apply_async = function(statements)
       eq(statements, { statement })
       writes = writes + 1

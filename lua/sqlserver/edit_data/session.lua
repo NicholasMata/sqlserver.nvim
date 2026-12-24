@@ -30,6 +30,12 @@ function M.create(adapter, target, database, capabilities, initial, with_verifie
       end
     end
   end
+  -- set_cell replaces individual cells. Keep the original cell references
+  -- independently of edits and reversions, without copying their values.
+  local originals = {}
+  for _, row in ipairs(rows) do
+    originals[row.id] = vim.list_slice(row.cells)
+  end
   local pending = {}
   local active, approved, applied
   local closed = false
@@ -199,15 +205,27 @@ function M.create(adapter, target, database, capabilities, initial, with_verifie
           end
         end
       end
-      local sql, reason = script.validate(statements, target, database, pending, expected_nulls)
+      local sql, reason, predicates = script.validate(statements, target, database, pending, expected_nulls)
       assert(sql, reason)
-      for _, kind in pairs(pending) do
-        if kind ~= "inserted" then
-          with_verified_target(control)
-          break
+      local guard
+      if #predicates > 0 then
+        local expected = {}
+        for id, kind in pairs(pending) do
+          if kind ~= "inserted" then
+            local cells = assert(originals[id], "Missing original row for the pending change")
+            for _, cell in ipairs(cells) do
+              assert(
+                not cell.completeness or cell.completeness == "complete",
+                "Cannot check concurrent changes with incomplete original cells. Select complete columns and rerun the query."
+              )
+            end
+            expected[#expected + 1] = cells
+          end
         end
+        guard = { target = target, columns = initial.columns, rows = expected, predicates = predicates }
+        with_verified_target(control)
       end
-      approved = { sql = sql, statements = vim.deepcopy(statements) }
+      approved = { sql = sql, statements = vim.deepcopy(statements), guard = guard }
       return { sql = sql, database = database }
     end)
   end
@@ -215,9 +233,13 @@ function M.create(adapter, target, database, capabilities, initial, with_verifie
   function session.apply_async(reviewed_sql)
     return run(function(control)
       assert(approved and approved.sql == reviewed_sql, "Edits changed. Review the current changes before applying.")
-      local statements = approved.statements
+      local statements, guard = approved.statements, approved.guard
       approved = nil
       with_verified_target(control, function(verifier)
+        if guard then
+          verifier.check_originals_async(guard, control)
+          assert(not closed, "This edit session has closed")
+        end
         control.applying = true
         local ok, err = pcall(verifier.apply_async, statements, control)
         if not ok then

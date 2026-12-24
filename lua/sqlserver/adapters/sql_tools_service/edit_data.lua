@@ -2,6 +2,7 @@ local utils = require("sqlserver.utils")
 local result_cells = require("sqlserver.adapters.sql_tools_service.result_cells")
 local result_column = require("sqlserver.results.column")
 
+local qualified_name = require("sqlserver.objects.actions").qualified_name
 local M = {}
 
 local function failure(code, message)
@@ -76,11 +77,22 @@ local function normalize_columns(raw, query_columns)
     if type(column) ~= "table" or type(column.name) ~= "string" or type(column.isEditable) ~= "boolean" then
       invalid_response()
     end
+    local metadata = query_columns[index] or {}
+    local type_name = string_or_nil(column.dataTypeName) or metadata.type_name
+    local kind = (type_name or ""):lower()
     local normalized = {
       id = index - 1,
       name = column.name,
-      is_editable = column.isEditable,
-      type_name = string_or_nil(column.dataTypeName) or (query_columns[index] or {}).type_name,
+      is_editable = column.isEditable
+        and column.isIdentity ~= true
+        and column.isComputed ~= true
+        and column.isReadOnly ~= true
+        and column.isAutoIncrement ~= true
+        and not metadata.generated
+        and kind ~= "timestamp"
+        and kind ~= "rowversion",
+      is_long = metadata.is_long or nil,
+      type_name = type_name,
     }
     if type(column.isNullable) == "boolean" then
       normalized.is_nullable = column.isNullable
@@ -343,11 +355,109 @@ function M.create(client, bufnr, source_owner_uri, owner_uri, timeouts)
     return metadata.from_rows(rows)
   end
 
+  local checking, locked = false, false
+
+  -- Compare the same projection using the same service representation, so
+  -- no culture-dependent values have to be re-encoded as SQL literals.
+  -- Include every key column, making each original tuple unique.
+  local function row_key(cells)
+    local values = {}
+    for i, cell in ipairs(cells) do
+      values[i] = cell.is_null and vim.NIL or cell.display_value
+    end
+    return vim.json.encode(values)
+  end
+
+  function session.check_originals_async(guard, control)
+    assert(connected and not query_exists and not initialize_sent and not disposed and not locked)
+    local names = vim.tbl_map(function(column)
+      return qualified_name({ name = column.name })
+    end, guard.columns)
+    local sql = ([[
+SET NOCOUNT ON; SET XACT_ABORT ON;
+BEGIN TRANSACTION;
+CREATE TABLE #SqlServerEditGuard (marker bit);
+SELECT %s FROM %s WITH (UPDLOCK, HOLDLOCK)
+WHERE (%s);]]):format(
+      table.concat(names, ", "),
+      qualified_name(guard.target),
+      table.concat(guard.predicates, ") OR (")
+    )
+    query_exists, query_running = true, true
+    checking = true
+    local complete = request(
+      "query/executeString",
+      { query = sql },
+      "check for concurrent changes",
+      { notification = "query/complete", control = control }
+    )
+    query_running = false
+    local batches = as_list(complete.batchSummaries)
+    local summaries = #batches == 1 and not batches[1].hasError and as_list(batches[1].resultSetSummaries)
+    if not summaries or #summaries ~= 1 then
+      error(service_failure("check for concurrent changes"), 0)
+    end
+    local function conflict()
+      error(
+        failure(
+          "edit_conflict",
+          "A row changed or was removed since editing began. Nothing was applied. Refresh the query before retrying."
+        ),
+        0
+      )
+    end
+    if summaries[1].rowCount ~= #guard.rows then
+      conflict()
+    end
+    local result = request(
+      "query/subset",
+      { batchIndex = 0, resultSetIndex = 0, rowsStartIndex = 0, rowsCount = #guard.rows },
+      "check the original row values",
+      { control = control }
+    )
+    local actual = as_list(as_table(as_table(result).resultSubset).rows)
+    if #actual ~= #guard.rows then
+      invalid_response()
+    end
+    local expected = {}
+    for _, cells in ipairs(guard.rows) do
+      expected[row_key(cells)] = true
+    end
+    for _, row in ipairs(actual) do
+      local cells = {}
+      if #as_list(row) ~= #guard.columns then
+        invalid_response()
+      end
+      for index, raw in ipairs(row) do
+        if type(as_table(raw).isNull) ~= "boolean" or (not raw.isNull and type(raw.displayValue) ~= "string") then
+          invalid_response()
+        end
+        cells[index] = result_cells.normalize(raw, guard.columns[index], settings)
+        if cells[index].completeness ~= "complete" then
+          conflict()
+        end
+      end
+      local key = row_key(cells)
+      if not expected[key] then
+        conflict()
+      end
+      expected[key] = nil
+    end
+    request("query/dispose", {}, "release the comparison results", { control = control })
+    query_exists, locked = false, true
+  end
+
   -- Run the approved statements on the isolated connection that just
   -- verified the target. Never publish this batch as a user query.
   function session.apply_async(statements, control)
     assert(connected and not query_exists and not initialize_sent and not disposed)
-    local batch = { "SET NOCOUNT ON; SET XACT_ABORT ON; BEGIN TRY BEGIN TRANSACTION;" }
+    local begin = locked
+        and [[
+      IF @@TRANCOUNT <> 1 OR OBJECT_ID(N'tempdb..#SqlServerEditGuard') IS NULL
+        THROW 51001, 'The original row locks were lost. Refresh the result.', 1;
+    ]]
+      or "BEGIN TRANSACTION;"
+    local batch = { "SET NOCOUNT ON; SET XACT_ABORT ON; BEGIN TRY", begin }
     for _, statement in ipairs(statements) do
       batch[#batch + 1] = statement .. ";"
       batch[#batch + 1] = "IF @@ROWCOUNT <> 1 THROW 51000, 'Expected exactly one affected row. Refresh the result.', 1;"
@@ -383,9 +493,11 @@ function M.create(client, bufnr, source_owner_uri, owner_uri, timeouts)
       return row[1].displayValue, row[2].displayValue
     end)
     if ok and outcome == "committed" then
+      checking = false
       return
     end
     if ok and outcome == "rolled back" and type(message) == "string" then
+      checking = false
       error(failure("edit_rolled_back", "Changes rolled back: " .. message), 0)
     end
     if not ok and type(outcome) == "table" and outcome.code == "edit_request_not_sent" and query_running then
@@ -412,7 +524,15 @@ function M.create(client, bufnr, source_owner_uri, owner_uri, timeouts)
         if summary then
           row_count = summary.rowCount
           if vim.islist(summary.columnInfo) then
-            query_columns = vim.tbl_map(result_column.from_protocol, summary.columnInfo)
+            query_columns = vim.tbl_map(function(raw)
+              local column = result_column.from_protocol(raw)
+              column.generated = raw.isComputed == true
+                or raw.isIdentity == true
+                or raw.isAutoIncrement == true
+                or raw.isExpression == true
+                or raw.isReadOnly == true
+              return column
+            end, summary.columnInfo)
           end
         end
       end
@@ -474,6 +594,11 @@ function M.create(client, bufnr, source_owner_uri, owner_uri, timeouts)
   function session.create_row_async(control)
     local result = as_table(edit_request("createRow", {}, "stage a new row", control))
     local row = normalize_row(result.row, query_columns, settings)
+    -- A fresh insert marks even generated/default cells dirty. Only user
+    -- changes should be replayed on redo or checked as explicit SQL NULL.
+    for _, cell in ipairs(row.cells) do
+      cell.is_dirty = false
+    end
     local defaults = {}
     for index, value in ipairs(as_list(result.defaultValues)) do
       defaults[index - 1] = string_or_nil(value)
@@ -532,6 +657,14 @@ function M.create(client, bufnr, source_owner_uri, owner_uri, timeouts)
     end
     if query_exists then
       cleanup("query/dispose", "release the Edit Data results")
+    end
+    if checking then
+      -- Explicitly release preflight locks on conflicts, cancellation and
+      -- malformed replies, even if the service pools the connection.
+      pcall(request, "query/executeString", {
+        query = "IF XACT_STATE() <> 0 ROLLBACK TRANSACTION;",
+      }, "release the original row locks", { cleanup = true, notification = "query/complete" })
+      cleanup("query/dispose", "release the rollback results")
     end
     if connect_sent then
       -- Leaving the connection type unset closes every connection for the

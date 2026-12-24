@@ -14,9 +14,12 @@ later releases.
 ### Added
 
 - Stage inserts, updates, and deletes from an eligible single-table result
-  directly in the results grid. Press `i` or Enter to edit, `u` to undo, and
-  `gs` to review SQL in a read-only popup. Ctrl-S in the popup applies the
-  reviewed changes in one transaction and refreshes the grid. Use
+  directly in the results grid. Use `yy` to duplicate, Visual `c` to fill,
+  `p` to paste TSV, and `u` or Ctrl-R to undo or redo a group. The grid
+  asks before discarding pending changes. Press `gs` to review the SQL
+  and target database and table. Ctrl-S checks for concurrent changes
+  to selected columns, applies the reviewed statements in one transaction,
+  and refreshes the grid. Use
   `<keymap_prefix>v` to inspect any cell. Updates and deletes require a
   verified primary key. Also available via `:SQLServer EditData` and the
   `edit_data()` Lua API.

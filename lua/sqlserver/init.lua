@@ -1479,14 +1479,24 @@ command_handlers = {
     end)
   end,
 
-  edit_data_result = function(action)
+  edit_data_result = function(action, selection)
     local bufnr = vim.api.nvim_get_current_buf()
+    local paste
+    if action == "paste" then
+      local register = vim.v.register == '"' and "+" or vim.v.register
+      local ok, text = pcall(vim.fn.getreg, register, 1)
+      if not ok or text == "" then
+        utils.log_error("No spreadsheet data in register " .. register)
+        return
+      end
+      paste = text
+    end
     if edit_data_view.is_open(bufnr) then
-      return edit_data_view.perform(action)
+      return edit_data_view.perform(action, selection, paste)
     end
     local winid = vim.api.nvim_get_current_win()
     local cursor = vim.api.nvim_win_get_cursor(winid)
-    if action and action ~= "insert" and not query_results.edit_position(bufnr, cursor) then
+    if action and action ~= "insert" and not selection and not query_results.edit_position(bufnr, cursor) then
       utils.log_error("Choose a result cell")
       return
     end
@@ -1505,6 +1515,8 @@ command_handlers = {
       end
       local ok, view_error = pcall(edit_data_view.open, bufnr, session, {
         refresh = refresh_after_apply,
+        selection = selection,
+        paste = paste,
         action = action,
         winid = winid,
         cursor = cursor,

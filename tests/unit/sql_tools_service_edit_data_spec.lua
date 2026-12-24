@@ -275,4 +275,132 @@ T["Apply requires a confirmed outcome after submitting the transaction"] = helpe
   session.dispose_async()
 end)
 
+T["Guard compares complete rows independent of result order and keeps its lock through apply"] = helpers.async(
+  function()
+    local submitted = {}
+    local fake = client({
+      ["connection/connect"] = ready_connect,
+      ["query/executeString"] = function(server, callback)
+        local sql = server.requests[#server.requests].params.query
+        submitted[#submitted + 1] = sql
+        server:emit("query/complete", {
+          ownerUri = owner,
+          batchSummaries = { { resultSetSummaries = { { rowCount = #submitted == 1 and 2 or 1 } } } },
+        })
+        callback(nil, {})
+      end,
+      ["query/subset"] = function(_, callback)
+        local values = #submitted == 1
+            and {
+              { cell("2", false, false), cell("NULL", true, false) },
+              { cell("1", false, false), cell("NULL", false, false) },
+            }
+          or { { cell("committed", false, false), cell("", false, false) } }
+        callback(nil, { resultSubset = { rows = values } })
+      end,
+    })
+    local session = edit_data.create(fake, 0, source, owner)
+    session.connect_async(connect_params)
+    session.check_originals_async({
+      target = target,
+      columns = { { name = "ID" }, { name = "Name]" } },
+      predicates = { " ([ID] = 1)", " ([ID] = 2)" },
+      rows = {
+        { { display_value = "1" }, { display_value = "NULL", is_null = false } },
+        { { display_value = "2" }, { is_null = true } },
+      },
+    }, {})
+    session.apply_async(
+      { "DELETE FROM [dbo].[Person] WHERE ([ID] = 1)", "DELETE FROM [dbo].[Person] WHERE ([ID] = 2)" },
+      {}
+    )
+    assert(submitted[1]:find("SELECT [ID], [Name]]] FROM [dbo].[Person] WITH (UPDLOCK, HOLDLOCK)", 1, true))
+    assert(submitted[1]:find("([ID] = 1)", 1, true))
+    assert(submitted[1]:find("([ID] = 2)", 1, true))
+    assert(submitted[2]:find("@@TRANCOUNT <> 1", 1, true))
+    assert(submitted[2]:find("#SqlServerEditGuard", 1, true))
+    session.dispose_async()
+    MiniTest.expect.equality(#submitted, 2)
+  end
+)
+
+T["Guard rejects changes between NULL and literal text and rolls back before disconnect"] = helpers.async(function()
+  local submitted = {}
+  local fake = client({
+    ["connection/connect"] = ready_connect,
+    ["query/executeString"] = function(server, callback)
+      submitted[#submitted + 1] = server.requests[#server.requests].params.query
+      server:emit(
+        "query/complete",
+        { ownerUri = owner, batchSummaries = { { resultSetSummaries = { { rowCount = 1 } } } } }
+      )
+      callback(nil, {})
+    end,
+    ["query/subset"] = function(_, callback)
+      callback(nil, { resultSubset = { rows = { { cell("1", false, false), cell("NULL", false, false) } } } })
+    end,
+  })
+  local session = edit_data.create(fake, 0, source, owner)
+  session.connect_async(connect_params)
+  local ok, err = pcall(session.check_originals_async, {
+    target = target,
+    columns = { { name = "ID" }, { name = "Name" } },
+    predicates = { " ([ID] = 1)" },
+    rows = { { { display_value = "1" }, { display_value = "NULL", is_null = true } } },
+  }, {})
+  MiniTest.expect.equality(ok, false)
+  MiniTest.expect.equality(err.code, "edit_conflict")
+  session.dispose_async()
+  assert(submitted[2]:find("ROLLBACK TRANSACTION", 1, true))
+end)
+
+T["Generated columns remain read-only even when edit metadata reports them as editable"] = helpers.async(function()
+  local fake = client({
+    ["connection/connect"] = ready_connect,
+    ["edit/initialize"] = function(server, callback)
+      callback(nil, {})
+      server:emit("query/complete", {
+        ownerUri = owner,
+        batchSummaries = {
+          {
+            resultSetSummaries = {
+              {
+                rowCount = 0,
+                columnInfo = {
+                  { columnName = "ID", isIdentity = true },
+                  { columnName = "Label", isExpression = true },
+                  { columnName = "Version", dataTypeName = "timestamp" },
+                },
+              },
+            },
+          },
+        },
+      })
+      server:emit("edit/sessionReady", { ownerUri = owner, success = true })
+    end,
+    ["edit/subset"] = function(_, callback)
+      callback(nil, {
+        rowCount = 0,
+        subset = {},
+        columnInfo = {
+          { name = "ID", isEditable = true },
+          { name = "Label", isEditable = true },
+          {
+            name = "Version",
+            isEditable = true,
+          },
+        },
+      })
+    end,
+  })
+  local session = edit_data.create(fake, 0, source, owner)
+  session.connect_async(connect_params)
+  session.initialize_async(target)
+  local subset = session.subset_async(0, 3)
+  for _, column in ipairs(subset.columns) do
+    MiniTest.expect.equality(column.is_editable, false)
+  end
+  session.dispose_async()
+end)
+
 return T
