@@ -57,8 +57,8 @@ execution while keeping protocol, workspace, result, and UI concerns separate.
 - Cancel active queries and inspect persistent workspace activity.
 - Revisit recent executions and navigate their result sets in dedicated
   `sqlserver-result` buffers.
-- Stage edits to eligible single-table results and generate SQL for review
-  and manual execution.
+- [Edit single-table results](docs/usage.md#edit-data) in a floating grid.
+  Stage changes in place and review the generated SQL before running it.
 - Inspect any retained result cell in a read-only float or regular buffer, with XML/JSON
   filetypes, configured formatting, and exact original-value copying.
 - Open CSV, JSON, and XML exports as editable buffers, or save Excel `.xlsx`.

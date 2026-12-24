@@ -28,6 +28,9 @@ local function remove_cell_motions(bufnr)
 end
 
 local function attach_cell_motions(bufnr, view)
+  if vim.b[bufnr].sqlserver_edit_data then
+    return
+  end
   remove_cell_motions(bufnr)
   if not cell_navigation then
     return
@@ -101,6 +104,9 @@ function M.configure(opts)
 end
 
 local function attach_configured(prefix, handlers, bufnr)
+  if vim.b[bufnr].sqlserver_edit_data then
+    return
+  end
   local is_plan = vim.b[bufnr].sqlserver_plan_info ~= nil
   local previous_prefix = vim.b[bufnr].sqlserver_result_keymap_prefix
   if previous_prefix and previous_prefix ~= prefix then

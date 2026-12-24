@@ -14,10 +14,9 @@ later releases.
 ### Added
 
 - Stage inserts, updates, and deletes from an eligible single-table result
-  with `:SQLServer EditData` or the `edit_data()` Lua API. Revert pending
-  changes inline and generate SQL for review and manual execution. Updates
-  and deletes require a verified primary key.
-
+  with `:SQLServer EditData` or the `edit_data()` Lua API. Use the floating grid
+  to edit cells in place, undo staged changes, and review generated SQL
+  before running it. Updates and deletes require a verified primary key.
 - Copy the current result set with `:SQLServer CopyResults` or Normal-mode
   `<keymap_prefix>y`, including cached rows beyond the grid's display limit.
   Use `:SQLServer CopyExecutionResults` or `<keymap_prefix>Y` for all result

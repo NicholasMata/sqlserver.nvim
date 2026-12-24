@@ -141,50 +141,56 @@ T["Edit Data opens a connected SQL review buffer from the inline grid"] = helper
   assert(vim.wait(30000, edit_view.is_open, 10), "Edit Data did not open")
   local edit_bufnr = vim.api.nvim_get_current_buf()
   eq(vim.bo.filetype, "sqlserver-result")
-  local old_select = vim.ui.select
-  local old_input = vim.ui.input
-  local ok, err = pcall(function()
-    vim.api.nvim_win_set_cursor(0, { 4, 8 })
-    vim.ui.input = function(opts, callback)
-      eq(opts.prompt, "Name: ")
-      callback("Inline")
-    end
-    vim.fn.maparg("<CR>", "n", false, true).callback()
+  local edit_win = vim.api.nvim_get_current_win()
+  eq(vim.api.nvim_win_get_config(edit_win).relative, "editor")
+  local function press(key, mode)
+    vim.fn.maparg(key, mode or "n", false, true).callback()
+  end
+  local function pending(count)
     assert(
       vim.wait(10000, function()
-        return vim.api.nvim_buf_get_lines(edit_bufnr, 0, 1, false)[1]:find("1 pending row", 1, true)
+        return vim.wo[edit_win].winbar:find(count .. " pending", 1, true)
       end, 10),
-      "Inline pending row was not rendered"
+      "Incorrect pending row count"
     )
-    vim.ui.select = function(items, _, callback)
-      assert(vim.tbl_contains(items, "Review generated SQL"))
-      callback("Review generated SQL")
-    end
-    vim.fn.maparg("K", "n", false, true).callback()
-    assert(
-      vim.wait(30000, function()
-        return vim.api.nvim_get_current_buf() ~= edit_bufnr
-      end, 10),
-      "SQL review buffer did not open"
-    )
-    local review_bufnr = vim.api.nvim_get_current_buf()
-    eq(vim.bo.filetype, "sql")
-    assert(vim.bo.modified and vim.bo.modifiable)
-    eq(sqlserver.current_connection(review_bufnr).database, "TestDbA")
-    local lines = vim.api.nvim_buf_get_lines(review_bufnr, 0, -1, false)
-    assert(lines[1]:find("UPDATE [dbo].[EditReview] SET [Name] = N'Inline' WHERE ([ID] = 1)", 1, true))
-    vim.api.nvim_set_current_win(vim.fn.bufwinid(edit_bufnr))
-    vim.cmd.SQLServer("CloseEditData")
-    assert(
-      vim.wait(10000, function()
-        return vim.api.nvim_get_current_buf() == bufnr and not vim.api.nvim_buf_is_valid(edit_bufnr)
-      end, 10),
-      "Closing Edit Data did not restore the original result"
-    )
-  end)
-  vim.ui.select = old_select
-  vim.ui.input = old_input
-  assert(ok, err)
+  end
+  press("l")
+  press("i")
+  eq(vim.api.nvim_win_get_config(0).relative, "win")
+  vim.api.nvim_buf_set_lines(0, 0, -1, false, { "Inline" })
+  press("<CR>", "i")
+  pending(1)
+  press("u")
+  pending(0)
+  press("<CR>")
+  vim.api.nvim_buf_set_lines(0, 0, -1, false, { "Inline" })
+  press("<CR>", "i")
+  pending(1)
+  press("gs")
+  assert(
+    vim.wait(30000, function()
+      return vim.api.nvim_get_current_buf() ~= edit_bufnr
+    end, 10),
+    "SQL review buffer did not open"
+  )
+  local review_bufnr = vim.api.nvim_get_current_buf()
+  eq(vim.bo.filetype, "sql")
+  assert(vim.bo.modified and vim.bo.modifiable)
+  eq(sqlserver.current_connection(review_bufnr).database, "TestDbA")
+  local lines = vim.api.nvim_buf_get_lines(review_bufnr, 0, -1, false)
+  assert(lines[1]:find("UPDATE [dbo].[EditReview] SET [Name] = N'Inline' WHERE ([ID] = 1)", 1, true))
+  eq(vim.api.nvim_win_get_config(0).relative, "editor")
+  press("q")
+  eq(vim.api.nvim_get_current_buf(), edit_bufnr)
+  assert(vim.bo[review_bufnr].modified)
+  pending(1)
+  vim.cmd.SQLServer("CloseEditData")
+  assert(
+    vim.wait(10000, function()
+      return vim.api.nvim_get_current_buf() == bufnr and not vim.api.nvim_buf_is_valid(edit_bufnr)
+    end, 10),
+    "Closing Edit Data did not restore the original result"
+  )
 end)
 
 return T

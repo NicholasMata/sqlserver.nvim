@@ -44,6 +44,7 @@ local modules = {
   "query_selection_spec",
   "edit_eligibility_spec",
   "edit_data_spec",
+  "edit_data_ui_spec",
   "sql_tools_service_query_spec",
   "sql_tools_service_edit_data_spec",
   "sql_tools_service_agent_spec",

@@ -370,9 +370,27 @@ qualifying a column. Edit Data reports an eligibility error for wildcards,
 TOP, DISTINCT, aliases, computed projections, joins, subqueries, hints, and
 multiple statements or result sets.
 
-Press Enter to edit the selected cell. Open the `K` menu to insert or delete a
-row, revert a change, or generate SQL for review. The grid marks updated cells,
-inserted rows, and deleted rows and shows how many rows have pending changes.
+The editing grid fills about 90% of the editor. The top bar counts pending
+rows. A `~` marks an update, `+` marks an insert, and `−` marks a deletion.
+Changed cells are highlighted and deleted values appear struck through.
+
+| Key | Action |
+| --- | --- |
+| `h` / `l` or Shift-Tab / Tab | Move between cells |
+| `j` / `k` | Move between rows |
+| `i` or Enter | Edit the current value in place |
+| `o` | Append a row and edit its first writable cell |
+| `dd` | Mark an unchanged row for deletion or discard a new row |
+| `X` | Set a nullable cell to SQL NULL |
+| `u` | Undo the latest staged edit, insert, or deletion |
+| `K` | Open actions, including reverting a cell or an entire row |
+| `gs` or Ctrl-S | Generate and review SQL |
+| `q` | Close the grid and discard staged changes |
+
+While editing a value, use Ctrl-U to clear the text before the cursor.
+Enter stages the value and Esc cancels the cell edit. Tab and Shift-Tab
+stage it and continue editing in the adjacent column.
+
 A declared primary key must be present in the fresh results to update or delete
 existing rows. The pinned service cannot reliably script `decimal`, `numeric`,
 `money`, `smallmoney`, or `datetimeoffset` key values. Inserts remain available
@@ -380,12 +398,14 @@ when the service supports them.
 
 Generating SQL rechecks the target and verifies that each update and delete
 predicate uses its declared primary key. The generated SQL opens in an unsaved,
-editable buffer connected to the source database. Review the statements there
-and execute them using the usual query commands when ready. Database changes
-occur only when you execute the SQL.
+editable SQL buffer over the grid, connected to the source database. Press
+`q` in the review to hide it and return to the grid. The unsaved buffer
+retains the SQL as generated, even if you later change or discard staged
+edits. Generate a fresh review after making changes. Database changes occur
+only when you explicitly execute the SQL with the usual query commands.
 
 <p align="center">
-  <img src="assets/edit-data-review.png" alt="Three staged row changes above an unsaved review buffer containing UPDATE, INSERT, and DELETE statements" width="1000">
+  <img src="assets/edit-data-review.png" alt="Three staged row changes behind an unsaved review buffer containing UPDATE, INSERT, and DELETE statements" width="1000">
 </p>
 
 SQL Tools Service can script an explicit SQL NULL in a text column as an
