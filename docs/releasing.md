@@ -1,12 +1,13 @@
-# Releasing 1.0
+# Releasing sqlserver.nvim
 
-This checklist defines the acceptance bar for `1.0.0`. Do not create the tag
-until every required item is complete.
+Complete repository preparation and the automated and manual checks for the
+target version before promotion. Include the manual checks listed for that
+version in addition to the core loop.
 
 A release candidate may be published after the automated acceptance checks
-pass. Use the candidate period to complete the manual core-loop pass
-and to fix release-blocking defects. Promote the latest candidate to `1.0.0`
-only when the complete checklist passes.
+pass. Use the candidate period to complete the manual pass and fix
+release-blocking defects. Promote the latest candidate to a stable release
+when repository preparation and acceptance checks pass.
 
 ## Release branches
 
@@ -15,9 +16,10 @@ next release, and ordinary pull requests target `next`. The active
 `Unreleased` changelog is therefore maintained on `next`, not `main`.
 
 Prepare and validate a release on `next`. Use its `Unreleased` changelog entries
-to draft GitHub release notes. Once the release checklist passes, open a pull
-request from `next` to `main`. Tag the merge commit on `main` and publish the
-GitHub release. Only after publication, remove the shipped entries from
+to draft GitHub release notes. A draft pull request from `next` to `main` can
+track release work. Mark it ready for review once repository preparation and
+acceptance checks pass. After promotion, tag the merge commit on `main` and
+publish the GitHub release. After publication, remove the shipped entries from
 `CHANGELOG.md` on `next` and update its comparison link to the published tag.
 Keep entries intended for later releases and retain the `Unreleased` section.
 
@@ -86,21 +88,25 @@ sections. Include internal work only when it affects compatibility, reliability,
 or contributors. The `Testing` section must describe checks that were actually
 completed rather than offer a general assurance.
 
-## Repository
+## Repository preparation
 
-- [ ] Prepare `1.0.0` GitHub release notes from the published candidate series
-  and any `Unreleased` entries included in the release.
+- [ ] Finalize the dated changelog and prepare GitHub release notes from the
+  shipped `Unreleased` entries and any published release candidates.
 - [ ] Confirm `README.md`, configuration, usage, public API, and migration
   documentation match the release.
+- [ ] Gather any screenshots or recordings required for the release review.
 - [ ] Update the commented `version` in the README installation example to the
   release tag so users can opt into an exact, reproducible pin.
+
+## Promotion and publication
+
 - [ ] For a new release prepared on `next`, merge it into `main` with a merge
   commit. For promotion of a candidate already on `main`, review changes since
   the candidate and prepare the stable release directly on `main`.
-- [ ] Create an annotated `v1.0.0` tag from the final clean release commit on
+- [ ] Create an annotated `v<version>` tag from the final clean release commit on
   `main` only after CI and the manual acceptance pass.
-- [ ] Publish `1.0.0` as the latest GitHub release without the prerelease flag.
-  Preserve the existing candidate releases.
+- [ ] Publish the stable version as the latest GitHub release. Preserve the
+  existing candidate releases.
 - [ ] Merge any direct release changes on `main` into `next` with a merge
   commit, preserving work intended for later releases.
 - [ ] After publishing the GitHub release, remove only its shipped entries
@@ -167,9 +173,63 @@ Repeat affected checks when either changes.
 12. Switch databases, disconnect, reconnect, delete a connected buffer, and
     exit Neovim. Confirm no SQL Tools Service process remains. Exercise invalid
     credentials, TLS rejection, an unreachable server, and an
-   invalid service executable. Confirm each produces a distinct, secret-safe
-   error and leaves Neovim usable.
+    invalid service executable. Confirm each produces a distinct, secret-safe
+    error and leaves Neovim usable.
 
-The manual pass is intentionally not replaced by automated tests: it verifies
-the actual buffers, notifications, status presentation, and interactive flow a
-user will experience.
+The manual pass verifies the buffers, notifications, status presentation, and
+interactive flow a user will experience.
+
+## Additional manual acceptance for 1.1.0
+
+Use a disposable test database for the following checks. Track delivery in the
+[1.1.0 milestone](https://github.com/NicholasMata/sqlserver.nvim/milestone/1)
+and record manual results in [release PR #50](https://github.com/NicholasMata/sqlserver.nvim/pull/50).
+
+- [ ] **Edit Data.** Run a single-table query that projects its declared primary
+  key and open `:SQLServer EditData` from the result. Stage a cell update, a row
+  insert, and a row deletion. Check their distinct markers and the pending
+  count, then revert and restage a change. Generate SQL and confirm an unsaved,
+  editable buffer uses the source connection and database. Verify the UPDATE
+  and DELETE predicates use the declared key and the database stays unchanged
+  while the script is under review. Confirm the original result remains
+  available for export. Verify updates and deletes are unavailable for a table
+  with duplicate rows and no primary key. Cancel script generation and confirm
+  pending changes remain.
+- [ ] **Execution plans.** Capture an estimated plan for a statement with a
+  measurable side effect and verify the statement has no effect. Capture its
+  actual plan and verify it runs once. Open the retained XML in Neovim and
+  export the original as `.sqlplan`. Move between retained plans and result
+  sets and return to the query with `:SQLServer ShowQuery`.
+- [ ] **Result-cell inspection.** Open a native XML value and a JSON text value
+  from retained results. Verify the float and regular buffer use the correct
+  filetype, and toggle configured formatting and raw content. Copy the full
+  original value from a clipped grid cell, including multiline Unicode text.
+  Confirm SQL NULL, an empty value, and content beyond the service's storage
+  limit each get distinct feedback. Close a reused inspection window and
+  confirm it restores its prior buffer and cursor.
+- [ ] **SQL Agent.** From a user database, open Jobs and Alerts in Object
+  Explorer. Inspect job steps, schedules, and searchable history. Find an
+  alert without a linked job, open its properties, and verify trigger,
+  response, and activity details. Confirm the context actions are read-only
+  and a failed refresh preserves the last successful list.
+- [ ] **Result navigation.** Hide the source query of an older result and
+  confirm its winbar shows the hidden indicator. Run `:SQLServer ShowQuery`
+  to restore it in the original window. Close that window and repeat to
+  verify it is recreated according to the configured split preference. Check
+  that newer results and retained execution history stay available.
+
+### Manual pass record
+
+Copy this record into the release PR and fill it in after running the checks.
+
+| Field | Value |
+| --- | --- |
+| Date | |
+| Maintainer | |
+| Commit checked | |
+| Operating system | |
+| Neovim version | |
+| SQL Tools Service version | |
+| SQL Server version | |
+| Core-loop result | |
+| 1.1.0 feature results and review media | |
