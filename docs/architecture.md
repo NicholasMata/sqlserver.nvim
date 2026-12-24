@@ -209,9 +209,9 @@ promoting a float preserves the snapshot without rerunning formatting. Inspectio
 reads retained models and does not consult service locators, including after
 disconnect or query replacement. It is separate from Showplan capture.
 
-SQL Tools Service `6.0.20260902.1` returns cached representations through
-[`ResultSet.GetSubset`](https://github.com/microsoft/sqltoolsservice/blob/6.0.20260902.1/src/Microsoft.SqlTools.ServiceLayer/QueryExecution/ResultSet.cs).
-Its [`storage writer`](https://github.com/microsoft/sqltoolsservice/blob/6.0.20260902.1/src/Microsoft.SqlTools.ServiceLayer/QueryExecution/DataStorage/ServiceBufferFileStreamWriter.cs)
+SQL Tools Service `6.0.20261214.1` returns cached representations through
+[`ResultSet.GetSubset`](https://github.com/microsoft/sqltoolsservice/blob/6.0.20261214.1/src/Microsoft.SqlTools.ServiceLayer/QueryExecution/ResultSet.cs).
+Its [`storage writer`](https://github.com/microsoft/sqltoolsservice/blob/6.0.20261214.1/src/Microsoft.SqlTools.ServiceLayer/QueryExecution/DataStorage/ServiceBufferFileStreamWriter.cs)
 discards long-value tails at the configured `MaxCharsToStore` /
 `MaxXmlCharsToStore` thresholds before subset retrieval. The cell contract has
 no truncation flag. The adapter records `possibly_truncated` at or above the

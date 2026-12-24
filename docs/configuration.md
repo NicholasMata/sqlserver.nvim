@@ -53,10 +53,11 @@ require("sqlserver").setup({
 
   lsp_settings = {
     format = {
-      placeSelectStatementReferencesOnNewLine = true,
-      keywordCasing = "Uppercase",
-      datatypeCasing = "Uppercase",
-      alignColumnDefinitionsInColumns = true,
+      options = {
+        keywordCasing = "Uppercase",
+        multilineSelectElementsList = true,
+        alignColumnDefinitionFields = true,
+      },
     },
   },
 
@@ -69,7 +70,7 @@ require("sqlserver").setup({
 
   connections_file = nil,
   tools_file = nil,
-  tools_version = "6.0.20260902.1",
+  tools_version = "6.0.20261214.1",
   data_dir = vim.fs.joinpath(vim.fn.stdpath("data"), "sqlserver.nvim"),
 }, function()
   -- sqlserver.nvim is ready.
@@ -148,7 +149,7 @@ color scheme. Override groups such as `SqlServerResultTypeText`,
 | `sql_buffer_options` | See defaults above | Neovim buffer options applied to SQL buffers. |
 | `connections_file` | `nil` | Connection-profile JSON path. `nil` uses `data_dir/connections.json`. |
 | `tools_file` | `nil` | Existing SQL Tools Service executable. `nil` uses the managed installation. |
-| `tools_version` | `"6.0.20260902.1"` | Pinned managed SQL Tools Service release. Changing it triggers a staged reinstall. |
+| `tools_version` | `"6.0.20261214.1"` | Pinned managed SQL Tools Service release. Changing it triggers a staged reinstall. |
 | `data_dir` | `stdpath("data") .. "/sqlserver.nvim"` | Stores the managed service, connection profiles, logs, and internal state. |
 
 When another distribution overwrites mappings after setup, install them later
@@ -259,13 +260,17 @@ Execution-plan capture uses `timeouts.query` while SQL runs and
 `results.history_limit` with table results. Saving a retained `.sqlplan`
 snapshot requires no SQL Tools Service request.
 
-`lsp_settings` is passed directly to SQL Tools Service. See
-[LSP Settings](lsp-settings.md) for the available formatting configuration.
+`lsp_settings` is passed directly to SQL Tools Service. Document and range
+formatting now use ScriptDom. Put formatter settings under
+`lsp_settings.format.options`. See [LSP settings](lsp-settings.md) for
+keyword casing, SQLCMD mode, and `uniqueidentifier` display and export options.
 Neovim options in `sql_buffer_options` are applied to every SQL buffer.
 
-Managed service updates are extracted and validated in staging before replacing
-the active version, so a failed update preserves the previous working
-installation. A custom `tools_file` must be readable and executable.
+On the next setup, managed installations upgrade to `6.0.20261214.1` unless
+you set `tools_version` to another release. The installer extracts and validates
+the download in staging before replacing the active version. A readable,
+executable `tools_file` bypasses managed installation and takes precedence over
+`tools_version`.
 
 See [Usage](usage.md) for commands, mappings, query execution, result
 navigation, activity, language features, and object workflows.

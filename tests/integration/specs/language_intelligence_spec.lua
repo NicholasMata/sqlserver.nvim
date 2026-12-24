@@ -58,7 +58,8 @@ T["SQL language intelligence should be available"] = require("tests.helpers").as
   })
   assert(definition and (definition.uri or definition[1]), "SQL Tools Service returned no definition for dbo.Car")
 
-  vim.api.nvim_buf_set_lines(bufnr, 0, -1, false, { "select id,make from dbo.Car" })
+  local statement = "Select id,make from dbo.Car"
+  vim.api.nvim_buf_set_lines(bufnr, 0, -1, false, { statement })
   utils.defer_async(500)
   local formatted = request_async(client, "textDocument/formatting", {
     textDocument = text_document,
@@ -66,6 +67,20 @@ T["SQL language intelligence should be available"] = require("tests.helpers").as
   })
   assert(formatted and formatted[1] and formatted[1].newText, "SQL Tools Service returned no formatting edits")
   assert(formatted[1].newText:find("SELECT", 1, true), "Formatting settings did not uppercase SELECT")
+
+  -- ScriptDom defaults to uppercase. Exercise a non-default option to verify
+  -- that the service reads the nested settings for range formatting.
+  local settings = vim.deepcopy(client.settings)
+  settings.mssql.format.options.keywordCasing = "Lowercase"
+  client:notify("workspace/didChangeConfiguration", { settings = settings })
+  local edits, format_error = utils.lsp_request_async(client, "textDocument/rangeFormatting", {
+    textDocument = text_document,
+    range = { start = { line = 0, character = 0 }, ["end"] = { line = 0, character = #statement } },
+    options = { tabSize = 4, insertSpaces = true },
+  })
+  client:notify("workspace/didChangeConfiguration", { settings = client.settings })
+  assert(not format_error, vim.inspect(format_error))
+  assert(edits and edits[1] and edits[1].newText:find("select", 1, true), "ScriptDom ignored lowercase keywords")
 
   local procedure = "EXEC dbo.GetCar "
   vim.api.nvim_buf_set_lines(bufnr, 0, -1, false, { procedure })

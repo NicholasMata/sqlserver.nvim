@@ -42,6 +42,33 @@ local function export(execution, extension)
   return result, path, read_file(path)
 end
 
+T["SQLCMD variables remain literal by default"] = require("tests.helpers").async(function()
+  local execution = integration.await(function(callback)
+    sqlserver.execute({ bufnr = 0, text = "SELECT N'$(SqlServerNvimVariable)' AS Literal" }, callback)
+  end)
+  assert(execution.result_sets[1].rows[1][1].display_value == "$(SqlServerNvimVariable)")
+  execution.dispose()
+end)
+
+T["uniqueidentifier results and exports use uppercase by default"] = require("tests.helpers").async(function()
+  local guid = "a1b2c3d4-1234-5678-abcd-0123456789ef"
+  local execution = integration.await(function(callback)
+    sqlserver.execute({ bufnr = 0, text = "SELECT CAST('" .. guid .. "' AS uniqueidentifier) AS Id" }, callback)
+  end)
+  assert(execution.result_sets[1].rows[1][1].display_value == guid:upper())
+  for _, format in ipairs({ "csv", "json", "xml", "xlsx" }) do
+    local _, path, contents = export(execution, format)
+    if format == "xlsx" then
+      local archive = vim.system({ "unzip", "-p", path, "xl/*.xml" }):wait()
+      assert(archive.code == 0, archive.stderr)
+      contents = archive.stdout
+    end
+    vim.fn.delete(path)
+    assert(contents:find(guid:upper(), 1, true), "Expected an uppercase uniqueidentifier in " .. format)
+  end
+  execution.dispose()
+end)
+
 T["Public API should execute and inspect live SQL Server state"] = require("tests.helpers").async(function()
   local connection, connection_error = sqlserver.current_connection(0)
   assert(not connection_error and connection.database)

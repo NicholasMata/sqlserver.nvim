@@ -1,4 +1,5 @@
 local picker = require("sqlserver.objects.ui.picker")
+local adapter = require("sqlserver.adapters.sql_tools_service.object_explorer")
 
 local T = MiniTest.new_set()
 
@@ -15,7 +16,7 @@ local function client_for(opts)
           end)
         end
       end)
-    elseif method == "objectexplorer/expand" then
+    elseif method == "objectexplorer/expand" or method == "objectexplorer/refresh" then
       self.expanded[#self.expanded + 1] = params.nodePath
       local response = assert(opts.expansions[params.nodePath], "Unexpected expansion: " .. params.nodePath)
       vim.schedule(function()
@@ -39,6 +40,27 @@ local function client_for(opts)
   end
   return client
 end
+
+T["Object Explorer distinguishes failed expansions from empty folders"] = require("tests.helpers").async(function()
+  local path = "server/database/Tables"
+  local response =
+    { sessionId = "session", nodes = vim.NIL, errorCode = "EXPAND_ERROR", errorMessage = "Access denied" }
+  local client = client_for({
+    session = { sessionId = "session", rootNode = { nodePath = "server/database" } },
+    expansions = { [path] = { result = response } },
+  })
+  local session = adapter.open_async(client, { server = "localhost" })
+  local ok, err = pcall(session.expand_async, path)
+  assert(not ok and err == "Access denied")
+
+  response.errorCode, response.errorMessage = "EXPAND_TIMEOUT", "Expansion timed out"
+  ok, err = pcall(session.expand_async, path, true)
+  assert(not ok and err == "Expansion timed out")
+
+  response.errorCode, response.errorMessage, response.nodes = nil, nil, {}
+  assert(vim.deep_equal(session.expand_async(path, true), {}))
+  session.close()
+end)
 
 local function load(client, target)
   return picker.list_children_async(client, {

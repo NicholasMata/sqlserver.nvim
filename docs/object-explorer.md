@@ -40,7 +40,9 @@ list before it is needed.
 
 Loaded nodes remain cached for the lifetime of the explorer session. A node
 that SQL Tools Service reports as expandable keeps its disclosure marker until
-its first expansion. If the service returns no children, the marker is removed.
+its first successful expansion. If the service returns no children, the marker
+is removed. If expansion fails or times out, the folder shows an error and
+you can retry. A failed refresh keeps the previously loaded children.
 
 Every server-backed expansion participates in the shared workspace activity
 lifecycle. Slow loads, failures, cancellation, disconnection, and workspace

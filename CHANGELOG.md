@@ -75,7 +75,18 @@ later releases.
   shortcut to export the original XML as `.sqlplan`, suggesting a filename
   based on the source query, plan kind, and plan number.
 
+### Changed
+
+- Upgrade managed SQL Tools Service to `6.0.20261214.1`. Document and range
+  formatting now use ScriptDom. Move custom keyword casing to
+  `lsp_settings.format.options.keywordCasing`.
+- Display and export `uniqueidentifier` values in uppercase by default. Set
+  `lsp_settings.query.displayUniqueIdentifierInUppercase = false` for lowercase.
+
 ### Fixed
+
+- Report Object Explorer expansion failures and timeouts that previously
+  appeared as empty folders.
 
 - Handle missing, empty, and JSON-null usernames from integrated authentication
   without crashing the workspace winbar.

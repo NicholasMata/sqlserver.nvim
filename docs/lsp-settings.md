@@ -1,12 +1,40 @@
 # SQL Tools Service settings
 
-These are the default settings used by the LSP, taken from the language server
-[source code](https://github.com/microsoft/sqltoolsservice/blob/v3.0.0-release.254/src/Microsoft.SqlTools.ServiceLayer/SqlContext/SqlToolsSettingsValues.cs).
+Pass these settings in `lsp_settings` when calling `setup()`. The plugin
+merges them with its [defaults](configuration.md#defaults) and sends the
+result to SQL Tools Service. The examples below cover selected
+[service settings](https://github.com/microsoft/sqltoolsservice/blob/6.0.20261214.1/src/Microsoft.SqlTools.ServiceLayer/SqlContext/SqlToolsSettingsValues.cs).
 
-> [!WARNING]  
-> Not all features have yet been implmented in in this plugin. All documented
-> options that the LSP will accept are below, however many of them will have no
-> effect when using this plugin. Particularly the object explorer settings.
+## Formatting and query defaults
+
+The managed release uses ScriptDom for both document and range formatting.
+Move `format.keywordCasing` to `format.options.keywordCasing`. The old flat
+formatter fields and `enablePreviewFormatter` no longer control LSP
+formatting. Keyword casing also affects IntelliSense suggestions. See
+[ScriptDom options](https://github.com/microsoft/sqltoolsservice/blob/6.0.20261214.1/src/Microsoft.SqlTools.LanguageService/Formatter/SqlFormatterOptions.cs)
+for the full list.
+
+SQLCMD mode stays off by default. The plugin omits the per-request
+`sqlCmdMode` override, so execution follows `query.isSqlCmdMode`.
+
+The service now displays and exports `uniqueidentifier` values in uppercase.
+GUIDs stored as text keep their original casing. The example shows the
+same value as a `varchar` and after a cast to `uniqueidentifier`.
+
+![ScriptDom-formatted query with lowercase text and an uppercase GUID in the result grid](assets/uniqueidentifier-casing.png)
+
+To use lowercase keywords and GUIDs, set the following options.
+
+```lua
+require("sqlserver").setup({
+  lsp_settings = {
+    format = { options = { keywordCasing = "Lowercase" } },
+    query = { displayUniqueIdentifierInUppercase = false },
+  },
+})
+```
+
+## Settings reference
 
 ```lua
 return {
@@ -37,8 +65,6 @@ return {
   --- Maximum number of characters to store in temp file for XML columns
   maxXmlCharsToStore = 2097152,
 
-  --- NOTE: This plugin does not show execution plans yet so
-  --- these options will have no effect!
   --- Options for returning execution plans when executing queries
   executionPlanOptions = {
    --- Setting to return the actual execution plan as XML
@@ -93,40 +119,19 @@ return {
   includeEstimatedExecutionPlanXml = false,
 
   isSqlCmdMode = false,
+  displayUniqueIdentifierInUppercase = true,
 
   --- Whether Always Encrypted Parameterization is enabled
   isAlwaysEncryptedParameterizationEnabled = false,
  },
 
  format = {
-  --- Should names be escaped, for example converting dbo.T1 to [dbo].[T1]
-  useBracketForIdentifiers = false,
-
-  --- Should comma separated lists have the comma be at the start of a new line.
-  --- Example:
-  --- CREATE TABLE T1 (
-  ---     C1 INT
-  ---     , C2 INT)
-  placeCommasBeforeNextStatement = false,
-
-  --- Should each reference be on its own line or should references to multiple objects
-  --- be kept on a single line.
-  --- Example:
-  --- SELECT *
-  --- FROM T1,
-  ---      T2
-  placeSelectStatementReferencesOnNewLine = false,
-
-  --- Should keyword casing be ignored, converted to all uppercase, or converted to all lowercase
-  --- Possible values: "None", "Uppercase", "Lowercase"
-  keywordCasing = "None",
-
-  --- Should data type casing be ignored, converted to all uppercase, or converted to all lowercase
-  --- Possible values: "None", "Uppercase", "Lowercase"
-  datatypeCasing = "None",
-
-  --- Should column definitions be aligned or left non-aligned?
-  alignColumnDefinitionsInColumns = false,
+  options = {
+   --- Possible values are "Uppercase", "Lowercase" and "PascalCase".
+   keywordCasing = "Uppercase",
+   multilineSelectElementsList = true,
+   alignColumnDefinitionFields = true,
+  },
  },
 
  --- SQL Tools Service settings used while loading Object Explorer nodes.
