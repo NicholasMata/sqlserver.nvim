@@ -629,30 +629,33 @@ local function new_query_async(name)
   return transaction.bufnr, client
 end
 
-local function open_edit_review(sql, result_bufnr, session)
-  utils.try_resume(coroutine.create(function()
-    local provenance = query_results.provenance(result_bufnr)
-    local source = provenance and workspace_registry.get(provenance.source_bufnr)
-    if not source then
-      error("The source query is no longer available", 0)
+local function refresh_after_apply(bufnr, count)
+  local message = ("Applied %d %s"):format(count, count == 1 and "change" or "changes")
+  local provenance = query_results.provenance(bufnr)
+  local source = provenance and workspace_registry.get(provenance.source_bufnr)
+  if not source or not pcall(source.get_edit_connection, provenance) then
+    utils.log_error(message .. ". The source connection changed. Rerun the query to refresh results.")
+    return
+  end
+  public_api.execute(
+    { bufnr = provenance.source_bufnr, scope = "buffer", text = provenance.sql },
+    function(execution, err)
+      if
+        not execution
+        or execution.cancelled
+        or execution.summary.has_error
+        or #execution.result_sets ~= 1
+        or not query_results.replace_result(bufnr, execution)
+      then
+        if execution and execution.dispose then
+          execution.dispose()
+        end
+        utils.log_error(message .. ". Results could not be refreshed. " .. (err and err.message or "Rerun the query."))
+        return
+      end
+      utils.log_info(message)
     end
-    local params = source.get_edit_connection(provenance)
-    local transaction = prepare_query_async(nil, vim.split(sql, "\n", { plain = true }))
-    local ok, err = pcall(function()
-      local workspace = assert(workspace_registry.get(transaction.bufnr), "SQL Tools Service is unavailable")
-      workspace.connect_async(params)
-      source.get_edit_connection(provenance)
-      vim.bo[transaction.bufnr].modified = true
-      local review_window = edit_data_view.open_review(result_bufnr, session, transaction.bufnr)
-      transaction.commit(function()
-        vim.api.nvim_set_current_win(review_window)
-      end)
-    end)
-    if not ok then
-      transaction.rollback()
-      error(err, 0)
-    end
-  end))
+  )
 end
 
 local function sanitized_definition_name(object)
@@ -1501,7 +1504,7 @@ command_handlers = {
         return
       end
       local ok, view_error = pcall(edit_data_view.open, bufnr, session, {
-        review = open_edit_review,
+        refresh = refresh_after_apply,
         action = action,
         winid = winid,
         cursor = cursor,

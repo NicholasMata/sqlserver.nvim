@@ -158,4 +158,46 @@ T["Reconciles a rejected update on a clean row and blocks uncertain mutations"] 
   eq(err.code, "edit_state_uncertain")
 end
 
+T["Apply consumes a verified review once and blocks retries after an uncertain write"] = function()
+  local writes = 0
+  local statement = "DELETE FROM [dbo].[Workers] WHERE ([ID] = 1) AND ([Team] = N'A')"
+  local adapter = {
+    delete_row_async = function() end,
+    revert_row_async = function()
+      return { id = 1, state = "clean", cells = {} }
+    end,
+    script_async = function()
+      return { statement }
+    end,
+    apply_async = function(statements)
+      eq(statements, { statement })
+      writes = writes + 1
+      error({ code = "edit_apply_unknown", message = "No confirmation" }, 0)
+    end,
+  }
+  local session = sessions.create(adapter, target, "Sample", { delete = true }, {
+    columns = {},
+    rows = { { id = 1, state = "clean", cells = {} } },
+  }, function(_, apply)
+    if apply then
+      apply(adapter)
+    end
+  end)
+  session.action_async("delete", { row_id = 1 })
+  local review = session.script_async()
+  eq(pcall(session.apply_async, review.sql .. " "), false)
+  session.action_async("revert_row", { row_id = 1 })
+  session.action_async("delete", { row_id = 1 })
+  eq(pcall(session.apply_async, review.sql), false)
+  eq(writes, 0)
+  review = session.script_async()
+  local ok, err = pcall(session.apply_async, review.sql)
+  eq(ok, false)
+  eq(err.code, "edit_apply_unknown")
+  eq(pcall(session.script_async), false)
+  eq(pcall(session.apply_async, review.sql), false)
+  eq(writes, 1)
+  eq(session.snapshot().pending_count, 1)
+end
+
 return T

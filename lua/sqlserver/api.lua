@@ -485,6 +485,15 @@ function M.edit_data(opts, callback)
           return workspace.run_edit_operation_async("Generating review SQL", session.script_async)
         end)
       end,
+      _apply = function(sql, done)
+        run("edit_apply_failed", done, function()
+          local count = workspace.run_edit_operation_async("Applying reviewed changes", function()
+            return session.apply_async(sql)
+          end)
+          manager.close(bufnr, session)
+          return count
+        end)
+      end,
       cancel = session.cancel_script,
       close = function()
         return manager.close(bufnr, session)

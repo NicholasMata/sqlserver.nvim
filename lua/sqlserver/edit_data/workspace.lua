@@ -100,10 +100,10 @@ function M.create(opts)
       current()
       initial.row_count = row_count or initial.row_count
       local capabilities = eligibility.capabilities(target.primary_key, initial.columns)
-      local function verify_target(control)
+      local function with_verified_target(control, apply)
         local live_params = opts.connection(provenance)
         local verifier = opts.create_adapter(owner_uri())
-        local verified, latest = pcall(function()
+        local verified, verification_error = pcall(function()
           local verification_connection = verifier.connect_async(live_params, control)
           assert(
             verification_connection.database == provenance.connection.database,
@@ -111,22 +111,30 @@ function M.create(opts)
           )
           local current_target, unavailable = verifier.resolve_target_async(target, control)
           assert(current_target, unavailable)
-          return current_target
+          current()
+          assert(
+            current_target.schema == target.schema
+              and current_target.name == target.name
+              and vim.deep_equal(current_target.primary_key, target.primary_key),
+            "The target table or its primary key changed. Reopen Edit Data before continuing"
+          )
+          if apply then
+            apply(verifier)
+          end
         end)
         pcall(verifier.dispose_async)
         if not verified then
-          error(latest, 0)
+          error(verification_error, 0)
         end
-        current()
-        assert(
-          latest.schema == target.schema
-            and latest.name == target.name
-            and vim.deep_equal(latest.primary_key, target.primary_key),
-          "The target table or its primary key changed. Reopen Edit Data before generating SQL"
-        )
       end
-      entry.session =
-        sessions.create(entry.adapter, target, provenance.connection.database, capabilities, initial, verify_target)
+      entry.session = sessions.create(
+        entry.adapter,
+        target,
+        provenance.connection.database,
+        capabilities,
+        initial,
+        with_verified_target
+      )
       return entry.session
     end)
     if not ok then

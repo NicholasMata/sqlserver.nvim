@@ -15,7 +15,8 @@ later releases.
 
 - Stage inserts, updates, and deletes from an eligible single-table result
   directly in the results grid. Press `i` or Enter to edit, `u` to undo, and
-  `gs` to review SQL in a floating window before running it. Use
+  `gs` to review SQL in a read-only popup. Ctrl-S in the popup applies the
+  reviewed changes in one transaction and refreshes the grid. Use
   `<keymap_prefix>v` to inspect any cell. Updates and deletes require a
   verified primary key. Also available via `:SQLServer EditData` and the
   `edit_data()` Lua API.

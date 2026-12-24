@@ -189,6 +189,14 @@ local function insert(view)
   end)
 end
 
+local function applying(view)
+  if view.applying then
+    utils.log_info("Waiting for SQL Server to confirm the changes")
+    return true
+  end
+  return false
+end
+
 local function review(view)
   view.session.script(function(result, err)
     if views[view.bufnr] ~= view then
@@ -196,9 +204,30 @@ local function review(view)
     end
     if err then
       utils.log_error(err.message)
-    else
-      view.review(result.sql, view.bufnr, view.session)
+      return
     end
+    if api.nvim_get_current_buf() ~= view.bufnr then
+      return
+    end
+    if view.review_win and api.nvim_win_is_valid(view.review_win) then
+      api.nvim_win_close(view.review_win, true)
+    end
+    view.review_win = windows.review(result.sql, function()
+      if views[view.bufnr] ~= view then
+        return
+      end
+      view.applying = true
+      view.session._apply(result.sql, function(count, apply_error)
+        view.applying = false
+        if apply_error then
+          utils.log_error(apply_error.message)
+          return
+        end
+        vim.schedule(function()
+          view.refresh(view.bufnr, count)
+        end)
+      end)
+    end)
   end)
 end
 
@@ -247,7 +276,7 @@ local function actions(view)
   end
   add("Close Edit Data", view.session.close)
   vim.ui.select(items, { prompt = "Edit Data" }, function(choice)
-    if choice and views[view.bufnr] then
+    if choice and views[view.bufnr] == view and not applying(view) then
       handlers[choice]()
     end
   end)
@@ -255,7 +284,7 @@ end
 
 function M.perform(action)
   local view = views[api.nvim_get_current_buf()]
-  if not view or not action then
+  if not view or not action or applying(view) then
     return
   end
   view.winid = api.nvim_get_current_win()
@@ -284,6 +313,9 @@ local function mappings(view)
     local previous = vim.fn.maparg(key, "n", false, true)
     view.maps[key] = previous.buffer == 1 and previous or false
     vim.keymap.set("n", key, function()
+      if applying(view) then
+        return
+      end
       view.winid = api.nvim_get_current_win()
       fn(view)
     end, { buffer = view.bufnr, desc = desc })
@@ -309,7 +341,7 @@ local function restore(view)
     api.nvim_win_close(view.input, true)
   end
   if view.review_win and api.nvim_win_is_valid(view.review_win) then
-    api.nvim_win_hide(view.review_win)
+    api.nvim_win_close(view.review_win, true)
   end
   if views[buf] ~= view then
     return
@@ -337,16 +369,6 @@ local function restore(view)
       vim.fn.winrestview(view.original_position)
     end)
   end
-end
-
-function M.open_review(result_bufnr, session, buf)
-  local view = views[result_bufnr]
-  assert(view and view.session == session and vim.fn.bufwinid(result_bufnr) ~= -1, "The edit session was closed")
-  if view.review_win and api.nvim_win_is_valid(view.review_win) then
-    api.nvim_win_hide(view.review_win)
-  end
-  view.review_win = windows.review(buf)
-  return view.review_win
 end
 
 local function same_row(original, current)
@@ -390,7 +412,7 @@ function M.open(bufnr, session, opts)
     bufnr = bufnr,
     winid = opts.winid,
     session = session,
-    review = opts.review,
+    refresh = opts.refresh,
     maps = {},
     history = {},
     original_position = vim.fn.winsaveview(),
@@ -446,6 +468,9 @@ end
 
 function M.close()
   local view = views[api.nvim_get_current_buf()]
+  if view and applying(view) then
+    return true
+  end
   return view and view.session.close() or false
 end
 

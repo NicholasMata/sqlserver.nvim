@@ -167,7 +167,7 @@ function M.create(client, bufnr, source_owner_uri, owner_uri, timeouts)
   end
 
   local pending_cancel
-  local connect_sent, connected, catalog_running, query_exists, initialize_sent, initialized, disposed
+  local connect_sent, connected, query_running, query_exists, initialize_sent, initialized, disposed
   local query_columns = {}
   local settings = result_cells.settings(client)
 
@@ -306,17 +306,17 @@ function M.create(client, bufnr, source_owner_uri, owner_uri, timeouts)
   end
 
   function session.resolve_target_async(target, control)
-    if not connected or catalog_running or query_exists or initialize_sent then
+    if not connected or query_running or query_exists or initialize_sent then
       error(failure("edit_unavailable", "Cannot resolve a table for this Edit Data session"), 0)
     end
     local metadata = require("sqlserver.adapters.sql_tools_service.edit_metadata")
     local sql = metadata.query(target)
-    query_exists, catalog_running = true, true
+    query_exists, query_running = true, true
     local complete = request("query/executeString", { query = sql }, "find the target table", {
       notification = "query/complete",
       control = control,
     })
-    catalog_running = false
+    query_running = false
     local batches = as_list(complete.batchSummaries)
     local batch = #batches == 1 and batches[1]
     local summaries = batch and not batch.hasError and as_list(batch.resultSetSummaries)
@@ -341,6 +341,63 @@ function M.create(client, bufnr, source_owner_uri, owner_uri, timeouts)
     request("query/dispose", {}, "release the table metadata", { control = control })
     query_exists = false
     return metadata.from_rows(rows)
+  end
+
+  -- Run the approved statements on the isolated connection that just
+  -- verified the target. Never publish this batch as a user query.
+  function session.apply_async(statements, control)
+    assert(connected and not query_exists and not initialize_sent and not disposed)
+    local batch = { "SET NOCOUNT ON; SET XACT_ABORT ON; BEGIN TRY BEGIN TRANSACTION;" }
+    for _, statement in ipairs(statements) do
+      batch[#batch + 1] = statement .. ";"
+      batch[#batch + 1] = "IF @@ROWCOUNT <> 1 THROW 51000, 'Expected exactly one affected row. Refresh the result.', 1;"
+    end
+    batch[#batch + 1] = [[
+      COMMIT TRANSACTION;
+      SELECT N'committed' AS EditOutcome, N'' AS EditMessage;
+    END TRY
+    BEGIN CATCH
+      IF XACT_STATE() <> 0 ROLLBACK TRANSACTION;
+      SELECT N'rolled back' AS EditOutcome, ERROR_MESSAGE() AS EditMessage;
+    END CATCH;]]
+    query_exists, query_running = true, true
+    local ok, outcome, message = pcall(function()
+      local complete = request("query/executeString", { query = table.concat(batch, "\n") }, "apply reviewed changes", {
+        notification = "query/complete",
+        control = control,
+      })
+      query_running = false
+      local batches = as_list(complete.batchSummaries)
+      local summaries = #batches == 1 and not batches[1].hasError and as_list(batches[1].resultSetSummaries)
+      local last = summaries and summaries[#summaries]
+      if not last or last.rowCount ~= 1 then
+        invalid_response()
+      end
+      local result = request("query/subset", {
+        batchIndex = 0,
+        resultSetIndex = #summaries - 1,
+        rowsStartIndex = 0,
+        rowsCount = 1,
+      }, "confirm the outcome of the edits", { control = control })
+      local row = result.resultSubset.rows[1]
+      return row[1].displayValue, row[2].displayValue
+    end)
+    if ok and outcome == "committed" then
+      return
+    end
+    if ok and outcome == "rolled back" and type(message) == "string" then
+      error(failure("edit_rolled_back", "Changes rolled back: " .. message), 0)
+    end
+    if not ok and type(outcome) == "table" and outcome.code == "edit_request_not_sent" and query_running then
+      error(outcome, 0)
+    end
+    error(
+      failure(
+        "edit_apply_unknown",
+        "Could not confirm whether changes committed. Check the database and rerun the query before retrying."
+      ),
+      0
+    )
   end
 
   function session.initialize_async(target, control)
@@ -470,8 +527,8 @@ function M.create(client, bufnr, source_owner_uri, owner_uri, timeouts)
         cleanup("edit/cancel", "cancel Edit Data initialization")
       end
       cleanup("edit/dispose", "dispose the Edit Data session")
-    elseif catalog_running then
-      cleanup("query/cancel", "cancel the table metadata query")
+    elseif query_running then
+      cleanup("query/cancel", "cancel the isolated query")
     end
     if query_exists then
       cleanup("query/dispose", "release the Edit Data results")

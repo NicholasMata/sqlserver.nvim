@@ -248,6 +248,28 @@ function M.display_edits(bufnr, snapshot)
   return rendered.cell_ranges
 end
 
+-- A reviewed edit targets one result. Replace its retained rows and locator
+-- together so copy, export and subsequent edits all use the refreshed query.
+function M.replace_result(bufnr, execution)
+  local session = result_sessions[bufnr]
+  if not session or session.edit_result or not vim.api.nvim_buf_is_loaded(bufnr) then
+    return false
+  end
+  local result = execution.result_sets[1]
+  local previous = session.execution.dispose
+  session.execution.dispose = execution.dispose
+  session.result_set = result
+  session.provenance = vim.deepcopy(result.provenance)
+  local info = vim.b[bufnr].query_result_info
+  info.subset_params = result.locator
+  vim.b[bufnr].query_result_info = info
+  M.display_edits(bufnr)
+  if previous then
+    previous()
+  end
+  return true
+end
+
 function M.edit_position(bufnr, cursor)
   local session = result_sessions[bufnr]
   local ranges = session and session.cell_ranges[cursor[1]]

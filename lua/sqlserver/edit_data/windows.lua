@@ -13,7 +13,7 @@ local function centered(width, height)
   }
 end
 
-local function floating(buf, layout, opts, cleanup)
+local function floating(buf, layout, opts)
   local win = api.nvim_open_win(
     buf,
     true,
@@ -34,15 +34,19 @@ local function floating(buf, layout, opts, cleanup)
     once = true,
     callback = function()
       api.nvim_del_autocmd(resize)
-      if cleanup then
-        cleanup()
-      end
     end,
   })
   return win
 end
 
-function M.review(buf)
+function M.review(sql, apply)
+  local buf = api.nvim_create_buf(false, true)
+  vim.bo[buf].bufhidden = "wipe"
+  vim.bo[buf].filetype = "sqlserver-review"
+  vim.bo[buf].syntax = "sql"
+  api.nvim_buf_set_lines(buf, 0, -1, false, vim.split(sql, "\n", { plain = true }))
+  vim.bo[buf].modifiable = false
+  vim.bo[buf].readonly = true
   local function layout()
     local width = math.max(1, math.floor(vim.o.columns * 0.72))
     local height = 2
@@ -53,18 +57,20 @@ function M.review(buf)
   end
   local win = floating(buf, layout, {
     title = " Review generated SQL ",
-    footer = " q back to grid  ·  :SQLServer ExecuteBuffer to run ",
+    footer = " <C-s> apply   q back ",
     zindex = 60,
-  }, function()
-    if api.nvim_buf_is_valid(buf) then
-      pcall(vim.keymap.del, "n", "q", { buffer = buf })
-    end
-  end)
+  })
+  vim.wo[win].winbar = ""
   vim.wo[win].wrap = true
   vim.wo[win].linebreak = true
-  vim.keymap.set("n", "q", function()
-    api.nvim_win_hide(win)
-  end, { buffer = buf, desc = "Hide SQL review" })
+  local function close()
+    api.nvim_win_close(win, true)
+  end
+  vim.keymap.set("n", "q", close, { buffer = buf, desc = "Back to results" })
+  vim.keymap.set("n", "<C-s>", function()
+    close()
+    apply()
+  end, { buffer = buf, desc = "Apply reviewed changes" })
   return win
 end
 

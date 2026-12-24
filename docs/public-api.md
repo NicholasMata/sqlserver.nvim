@@ -264,8 +264,9 @@ predicates for existing-row edits. Failed or cancelled script generation keeps
 the pending changes. The pinned service can represent an explicit text-column
 SQL NULL as an empty string in generated SQL. Script generation rejects that
 conversion and keeps the staged edits. The API returns SQL for the caller to
-review. The interactive command opens it in an unsaved buffer connected to
-the source database.
+review. The interactive grid shows the SQL in a read-only popup. Only
+Ctrl-S in that popup applies the changes. Calling `script` does not write
+to the database.
 
 ## Interactive Commands
 

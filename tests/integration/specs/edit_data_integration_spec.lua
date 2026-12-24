@@ -132,7 +132,7 @@ T["Review checks composite key literals and revalidates the declared primary key
   session.close()
 end)
 
-T["Edit Data opens a connected SQL review buffer from the inline grid"] = helpers.async(function()
+T["Edit Data reviews in an unconnected scratch popup and returns without applying"] = helpers.async(function()
   local source = integration.new_query_buffer()
   integration.connect(source, "TestDbA")
   local bufnr = show(source, query(source, "SELECT ID, Name, Notes FROM dbo.EditReview WHERE ID = 1"))
@@ -183,15 +183,17 @@ T["Edit Data opens a connected SQL review buffer from the inline grid"] = helper
     "SQL review buffer did not open"
   )
   local review_bufnr = vim.api.nvim_get_current_buf()
-  eq(vim.bo.filetype, "sql")
-  assert(vim.bo.modified and vim.bo.modifiable)
-  eq(sqlserver.current_connection(review_bufnr).database, "TestDbA")
+  eq(vim.bo.buftype, "nofile")
+  eq(vim.bo.syntax, "sql")
+  eq(vim.wo.winbar, "")
+  assert(vim.bo.readonly and not vim.bo.modifiable)
+  assert(not require("sqlserver.workspace.registry").get(review_bufnr))
   local lines = vim.api.nvim_buf_get_lines(review_bufnr, 0, -1, false)
   assert(lines[1]:find("UPDATE [dbo].[EditReview] SET [Name] = N'Inline' WHERE ([ID] = 1)", 1, true))
   eq(vim.api.nvim_win_get_config(0).relative, "editor")
   press("q")
   eq(vim.api.nvim_get_current_buf(), bufnr)
-  assert(vim.bo[review_bufnr].modified)
+  assert(not vim.api.nvim_buf_is_valid(review_bufnr))
   pending(1)
   vim.cmd.SQLServer("CloseEditData")
   assert(
@@ -220,6 +222,77 @@ T["Edit Data keeps Enter inspection on a read-only result"] = helpers.async(func
   assert(not vim.bo.modifiable)
   vim.cmd.SQLServer("CloseCellInspector")
   eq(vim.api.nvim_get_current_buf(), buf)
+end)
+
+T["Edit Data applies a reviewed change and refreshes the original grid"] = helpers.async(function()
+  local source = integration.new_query_buffer()
+  integration.connect(source, "TestDbA")
+  local setup = query(
+    source,
+    [[DROP TABLE IF EXISTS dbo.ApplyGrid;
+    CREATE TABLE dbo.ApplyGrid(ID int PRIMARY KEY, Label nvarchar(30) NOT NULL);
+    INSERT dbo.ApplyGrid VALUES(1,N'Original'),(2,N'Other');]]
+  )
+  setup.dispose()
+  local buf = show(source, query(source, "SELECT ID, Label FROM dbo.ApplyGrid ORDER BY ID"))
+  local win = vim.api.nvim_get_current_win()
+  local before = view.provenance(buf).execution_id
+  local function press(key)
+    vim.fn.maparg(key, "n", false, true).callback()
+  end
+  vim.api.nvim_win_set_cursor(win, { 3, 0 })
+  press("dd")
+  assert(vim.wait(20000, function()
+    return view.render_winbar(buf):find("1 pending", 1, true)
+  end))
+  press("gs")
+  assert(vim.wait(20000, function()
+    return vim.api.nvim_get_current_buf() ~= buf
+  end))
+  press("<C-s>")
+  assert(
+    vim.wait(20000, function()
+      return view.provenance(buf).execution_id ~= before
+    end, 20),
+    vim.fn.execute("messages")
+  )
+  eq(vim.api.nvim_get_current_win(), win)
+  eq(vim.api.nvim_get_current_buf(), buf)
+  assert(not require("sqlserver.edit_data.ui").is_open(buf))
+  eq(vim.api.nvim_buf_line_count(buf), 3)
+  assert(vim.api.nvim_buf_get_lines(buf, 2, 3, false)[1]:find("Other", 1, true))
+  local check = query(source, "SELECT ID FROM dbo.ApplyGrid")
+  eq(#check.result_sets[1].rows, 1)
+  check.dispose()
+  query(source, "DROP TABLE dbo.ApplyGrid").dispose()
+end)
+
+T["Edit Data rolls back a failed batch and preserves staged changes"] = helpers.async(function()
+  local source = integration.new_query_buffer()
+  integration.connect(source, "TestDbA")
+  query(
+    source,
+    [[DROP TABLE IF EXISTS dbo.ApplyRollback;
+    CREATE TABLE dbo.ApplyRollback(ID int PRIMARY KEY, Qty int CHECK (Qty > 0));
+    INSERT dbo.ApplyRollback VALUES(1,10),(2,20);]]
+  ).dispose()
+  local sql = "SELECT ID, Qty FROM dbo.ApplyRollback ORDER BY ID"
+  local session = edit(show(source, query(source, sql)))
+  local rows = session.snapshot().rows
+  for i, value in ipairs({ "5", "-1" }) do
+    change(session, "update", { row_id = rows[i].id, column_id = 1, value = value })
+  end
+  local approved = review(session)
+  local ok, err = pcall(integration.await, function(done)
+    session._apply(approved.sql, done)
+  end)
+  assert(not ok and tostring(err):find("rolled back", 1, true), tostring(err))
+  eq(session.snapshot().pending_count, 2)
+  local check = query(source, sql)
+  eq(check.result_sets[1].rows[1][2].display_value, "10")
+  check.dispose()
+  session.close()
+  query(source, "DROP TABLE dbo.ApplyRollback").dispose()
 end)
 
 return T

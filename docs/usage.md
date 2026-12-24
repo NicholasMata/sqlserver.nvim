@@ -403,16 +403,25 @@ existing rows. The pinned service cannot reliably script `decimal`, `numeric`,
 `money`, `smallmoney`, or `datetimeoffset` key values. Inserts remain available
 when the service supports them.
 
-Generating SQL rechecks the target and verifies that each update and delete
-predicate uses its declared primary key. The generated SQL opens in an unsaved,
-editable SQL buffer over the grid, connected to the source database. Press
-`q` in the review to hide it and return to the grid. The unsaved buffer
-retains the SQL as generated, even if you later change or discard staged
-edits. Generate a fresh review after making changes. Database changes occur
-only when you explicitly execute the SQL with the usual query commands.
+Press `gs` to review the generated statements in a read-only popup. The
+popup has no connection, winbar, or results of its own. Press `q` to go
+back with your edits staged. To change a value, edit it in the grid and
+open a new review.
+
+**Ctrl-S in the review writes to the database.** Apply rechecks the source
+connection, target table, and declared primary key, then sends the reviewed
+statements together in one transaction on an isolated connection. Each
+statement must affect exactly one row. Updates and deletes match the
+original primary key. Other columns can change between review and apply.
+
+After a commit the plugin clears staged edits and reruns the retained
+SELECT in the same result buffer. A refresh failure does not undo the
+commit. Rerun the query to see the latest data. If SQL Server rolls back
+the batch, correct the staged changes and review again. If the outcome
+cannot be confirmed, check the database and rerun the query before retrying.
 
 <p align="center">
-  <img src="assets/edit-data-review.png" alt="Three staged row changes behind an unsaved review buffer containing UPDATE, INSERT, and DELETE statements" width="1000">
+  <img src="assets/edit-data-review.png" alt="Three staged row changes behind a read-only review popup containing UPDATE, INSERT, and DELETE statements" width="1000">
 </p>
 
 SQL Tools Service can script an explicit SQL NULL in a text column as an

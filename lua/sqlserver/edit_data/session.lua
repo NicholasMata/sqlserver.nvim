@@ -9,7 +9,7 @@ local uncertain_errors = {
   edit_timeout = true,
 }
 
-function M.create(adapter, target, database, capabilities, initial, verify_target)
+function M.create(adapter, target, database, capabilities, initial, with_verified_target)
   local columns = {}
   for _, column in ipairs(initial.columns) do
     columns[column.id] = column
@@ -31,7 +31,7 @@ function M.create(adapter, target, database, capabilities, initial, verify_targe
     end
   end
   local pending = {}
-  local active
+  local active, approved, applied
   local closed = false
   local uncertain
   local session = {}
@@ -58,15 +58,19 @@ function M.create(adapter, target, database, capabilities, initial, verify_targe
 
   local function run(callback, mutates)
     assert(not closed, "This edit session has closed")
+    assert(not applied, "These changes have already been applied")
     assert(not active, "Wait for the current Edit Data operation")
     if uncertain then
       error(uncertain, 0)
+    end
+    if mutates then
+      approved = nil
     end
     local control = {}
     active = control
     local ok, result = pcall(callback, control)
     active = nil
-    if closed then
+    if closed and not control.applying then
       error("This edit session has closed", 0)
     end
     if control.cancelled then
@@ -199,11 +203,33 @@ function M.create(adapter, target, database, capabilities, initial, verify_targe
       assert(sql, reason)
       for _, kind in pairs(pending) do
         if kind ~= "inserted" then
-          verify_target(control)
+          with_verified_target(control)
           break
         end
       end
+      approved = { sql = sql, statements = vim.deepcopy(statements) }
       return { sql = sql, database = database }
+    end)
+  end
+
+  function session.apply_async(reviewed_sql)
+    return run(function(control)
+      assert(approved and approved.sql == reviewed_sql, "Edits changed. Review the current changes before applying.")
+      local statements = approved.statements
+      approved = nil
+      with_verified_target(control, function(verifier)
+        control.applying = true
+        local ok, err = pcall(verifier.apply_async, statements, control)
+        if not ok then
+          if type(err) == "table" and err.code == "edit_apply_unknown" then
+            uncertain = err
+          end
+          error(err, 0)
+        end
+        applied = true
+      end)
+      assert(applied, "The changes could not be applied")
+      return #statements
     end)
   end
 

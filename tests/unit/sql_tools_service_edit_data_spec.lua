@@ -259,4 +259,20 @@ T["does not expose sensitive service errors or malformed scripts"] = helpers.asy
   session.dispose_async()
 end)
 
+T["Apply requires a confirmed outcome after submitting the transaction"] = helpers.async(function()
+  local fake = client({
+    ["connection/connect"] = ready_connect,
+    ["query/executeString"] = function(server, callback)
+      server:emit("query/complete", { ownerUri = owner, batchSummaries = { { resultSetSummaries = {} } } })
+      callback(nil, {})
+    end,
+  })
+  local session = edit_data.create(fake, 0, source, owner)
+  session.connect_async(connect_params)
+  local ok, err = pcall(session.apply_async, { "DELETE FROM [dbo].[Person] WHERE ([ID] = 1)" }, {})
+  MiniTest.expect.equality(ok, false)
+  MiniTest.expect.equality(err.code, "edit_apply_unknown")
+  session.dispose_async()
+end)
+
 return T
