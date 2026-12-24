@@ -18,13 +18,7 @@ SQLCMD mode stays off by default. The plugin omits the per-request
 `sqlCmdMode` override, so execution follows `query.isSqlCmdMode`.
 
 The service displays and exports `uniqueidentifier` values in uppercase by
-default. In the highlighted Orders row, `OriginalText` keeps the lowercase
-`varchar` value. Casting it to `uniqueidentifier` produces the uppercase
-GUID shown in `Identifier`.
-
-<p align="center">
-  <img src="assets/uniqueidentifier-casing.png" alt="ScriptDom-formatted SQL above a result grid comparing original text and uppercase GUIDs" width="1000">
-</p>
+default. GUIDs stored as text keep their original casing.
 
 To use lowercase keywords and GUIDs, set the following options.
 
