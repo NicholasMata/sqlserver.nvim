@@ -163,6 +163,11 @@ T["Query backend should translate execution scopes"] = require("tests.helpers").
   assert(vim.iter(requests):any(function(request)
     return request.method == "connection/listdatabases"
   end))
+  local stale_copy, copy_error = pcall(backend.fetch_result_rows_async, {
+    _sqlserver_query_id = first_execution._sqlserver_query_id,
+    rowsCount = 1,
+  })
+  assert(not stale_copy and copy_error:find("no longer available", 1, true))
   local stale_export, stale_export_error = pcall(backend.export_result_async, {
     ownerUri = "file:///query.sql",
     batchIndex = 0,

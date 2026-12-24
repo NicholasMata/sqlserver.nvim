@@ -233,11 +233,13 @@ enabled, result values remain checked while the column header is excluded.
 | Normal | `<keymap_prefix>V` | `InspectCellBuffer` | Open the selected cell in a regular read-only buffer |
 | Normal | — | `InspectCellXml` / `InspectCellJson` | Inspect with an explicit XML or JSON filetype |
 | Normal | `K` | — | Inspect the current column's SQL type and metadata |
+| Normal | `<keymap_prefix>y` | `CopyResults` | Copy the current result set with headers as HTML and TSV |
+| Normal | `<keymap_prefix>Y` | `CopyExecutionResults` | Copy all result sets from this execution as HTML and TSV |
 | Normal | `yic` | `CopyResultCell` | Yank the complete value under the cursor |
 | Normal | `<keymap_prefix>d` | `RemoveResult` | Remove the current result after confirmation |
 | Normal | `<keymap_prefix>s` | `ExportQueryResults` | Export the complete result set |
 | Visual | `<keymap_prefix>s` | `ExportQueryResults` | Export the selected rows and columns |
-| Visual | `<keymap_prefix>y` | — | Copy the selected cells as a rich HTML table |
+| Visual | `<keymap_prefix>y` | — | Copy the selected cells with headers as HTML and TSV |
 | Normal | `vic` | — | Select the current cell's rendered contents |
 
 Normal-mode cell motions accept Vim counts, keep the current column while
@@ -378,10 +380,41 @@ can be disabled with `results.sticky_header = false`.
 
 ### Copying and exporting
 
-Copy and export actions use complete underlying cell values rather than
-display-width-truncated text. Rich HTML clipboard copy includes the selected
-headings and uses native macOS and Windows facilities; Linux requires `wl-copy`
-or `xclip`.
+In a result grid, run `:SQLServer CopyResults` or press `<keymap_prefix>y`
+in Normal mode to copy the current result set. In Visual mode, the same
+mapping copies only the selected cells. Both include column headers and
+use stored values even when the grid clips the displayed text.
+
+To copy every retained result set from the same execution, run
+`:SQLServer CopyExecutionResults` or press `<keymap_prefix>Y` in Normal mode
+from any of its grids. Tables appear in execution order with headings
+such as **Result Set 1** and **Result Set 2**. Each table includes its own
+column headers, even when it has no rows. TSV separates tables with a
+blank line. Removed results, execution plans, and messages are excluded.
+
+One clipboard item contains rich HTML and plain text with
+tab-separated values (TSV). The receiving app chooses the format.
+Use **Paste as plain text** in a rich-text prompt to request TSV.
+Fields containing tabs, quotes, or line breaks are enclosed in double
+quotes, with embedded quotes doubled.
+
+macOS and Windows use the system clipboard directly. On Linux, install
+and start [CopyQ](https://copyq.readthedocs.io/en/latest/scripting-api.html#copy)
+for both formats. Without CopyQ installed, `wl-copy` or `xclip` copies
+TSV only. The notification reports which formats were copied.
+
+When a result exceeds `results.max_rows`, both commands read the remaining
+rows from SQL Tools Service without rerunning SQL. If any required rows
+are unavailable, the entire copy stops and leaves the clipboard unchanged.
+The clipboard helper runs asynchronously. Wait for the copy notification
+before pasting or starting another result copy. The default write timeout
+is 10 seconds. Set `timeouts.clipboard` in milliseconds or use `false` to
+disable it. The timeout starts after formatting.
+
+There is no plugin size limit. Both formats must fit in memory and on
+the system clipboard. If a write fails or times out, the previous
+clipboard contents may already have changed. For very large results,
+select fewer rows or use `:SQLServer ExportQueryResults`.
 
 CSV, JSON, and XML exports open as modified, unsaved buffers. Edit them if
 needed and use Neovim's normal `:write` command to save them. Binary Excel
@@ -541,6 +574,8 @@ scope, screenshot, and configuration.
 | `NextExecution` | Display the next retained execution |
 | `PreviousExecution` | Display the previous retained execution |
 | `RemoveResult` | Remove the current result set and any execution it leaves empty |
+| `CopyResults` | Copy the current result set with headers as HTML and TSV |
+| `CopyExecutionResults` | Copy all retained result sets for the current execution as HTML and TSV |
 | `CopyResultCell` | Copy the complete value under the cursor from a result set |
 | `BackupDatabase` | Insert a database backup command |
 | `RestoreDatabase` | Insert a database restore command |

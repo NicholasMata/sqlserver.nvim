@@ -43,6 +43,7 @@ require("sqlserver").setup({
     lsp_attach = 10000,
     connection = 10000,
     export = 10000,
+    clipboard = 10000,
     object_explorer = 10000,
     agent = 10000,
     query = false,
@@ -105,6 +106,7 @@ indefinitely.
 | `timeouts.lsp_attach` | `10000` | Maximum wait for SQL Tools Service to attach to a SQL buffer. |
 | `timeouts.connection` | `10000` | Maximum wait for a connection or disconnection operation. |
 | `timeouts.export` | `10000` | Maximum wait for SQL Tools Service to finish writing an exported result. |
+| `timeouts.clipboard` | `10000` | Maximum wait for the clipboard helper to write results, in milliseconds. Excludes row retrieval and formatting. |
 | `timeouts.object_explorer` | `10000` | Maximum wait for an object metadata refresh or scripting request. |
 | `timeouts.agent` | `10000` | Maximum wait for a SQL Agent jobs, details, or alerts request. |
 | `timeouts.query` | `false` | Maximum query duration before server-side cancellation is requested. |

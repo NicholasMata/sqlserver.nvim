@@ -7,6 +7,8 @@ T["Operational timeouts should normalize public configuration"] = require("tests
   assert(defaults.lsp_attach == 10000)
   assert(defaults.connection == 10000)
   assert(defaults.export == 10000)
+  assert(defaults.clipboard == 10000)
+  assert(timeouts.normalize({ clipboard = false }).clipboard == false)
   assert(defaults.object_explorer == 10000)
   assert(defaults.query == false)
 

@@ -32,4 +32,45 @@ function M.create(opts)
   }
 end
 
+---Visit cached rows and fetch the remaining pages without growing the grid.
+---@param result SqlServerResultSet
+---@param fetch_rows? fun(locator: table, columns: SqlServerResultColumn[]): SqlServerResultCell[][]
+---@param visit fun(rows: SqlServerResultCell[][])
+function M.each_page_async(result, fetch_rows, visit)
+  local first = result.column_metadata[1]
+  -- SQL Tools Service combines FOR JSON/XML chunks into one logical cell.
+  local combined = first and first.aggregate_format
+  if not result.truncated or (combined and result.locator.rowsCount >= result.row_count) then
+    visit(result.rows)
+    return
+  end
+  if not fetch_rows then
+    error("The remaining rows are no longer available for copying", 0)
+  end
+  if combined then
+    local locator = vim.tbl_extend("force", result.locator, { rowsCount = result.row_count })
+    local rows = fetch_rows(locator, result.column_metadata)
+    if #rows ~= 1 then
+      error("Could not retrieve the complete result document", 0)
+    end
+    visit(rows)
+    return
+  end
+
+  visit(result.rows)
+  local offset = #result.rows
+  while offset < result.row_count do
+    local locator = vim.tbl_extend("force", result.locator, {
+      rowsStartIndex = offset,
+      rowsCount = math.min(1000, result.row_count - offset),
+    })
+    local page = fetch_rows(locator, result.column_metadata)
+    if #page ~= locator.rowsCount then
+      error("Could not retrieve all result rows for copying", 0)
+    end
+    visit(page)
+    offset = offset + #page
+  end
+end
+
 return M

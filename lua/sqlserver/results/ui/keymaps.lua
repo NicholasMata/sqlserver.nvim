@@ -1,6 +1,6 @@
 local M = {}
 
-local configured_suffixes = { "s", "n", "p", "d", "y", "o", "v", "V" }
+local configured_suffixes = { "s", "n", "p", "d", "y", "Y", "o", "v", "V" }
 local cell_navigation = true
 local configured_prefix
 local configured_handlers
@@ -110,8 +110,6 @@ local function attach_configured(prefix, handlers, bufnr)
     pcall(vim.keymap.del, "x", previous_prefix .. "s", { buffer = bufnr })
     pcall(vim.keymap.del, "x", previous_prefix .. "y", { buffer = bufnr })
   end
-  -- Remove the pre-1.0 raw-cell mapping when reconfiguring an existing buffer.
-  pcall(vim.keymap.del, "n", prefix .. "y", { buffer = bufnr })
 
   local mappings = {
     { "n", handlers.next_execution, "Next SQL execution" },
@@ -122,6 +120,8 @@ local function attach_configured(prefix, handlers, bufnr)
   if is_plan then
     table.insert(mappings, { "s", handlers.export_plan, "Export SQL execution plan" })
   else
+    table.insert(mappings, { "y", handlers.copy_results, "Copy SQL result as HTML and TSV" })
+    table.insert(mappings, { "Y", handlers.copy_execution_results, "Copy all SQL execution results as HTML and TSV" })
     table.insert(mappings, { "v", handlers.inspect_result_cell, "Inspect SQL result cell" })
     table.insert(mappings, { "V", handlers.inspect_result_cell_buffer, "Open SQL result cell in buffer" })
     table.insert(mappings, { "s", handlers.export_query_results, "Export SQL result" })
@@ -135,7 +135,7 @@ local function attach_configured(prefix, handlers, bufnr)
     end, { buffer = bufnr, desc = "Export selected SQL result cells" })
     vim.keymap.set("x", prefix .. "y", handlers.copy_result_selection, {
       buffer = bufnr,
-      desc = "Copy selected SQL result cells as HTML",
+      desc = "Copy selected SQL result cells as HTML and TSV",
     })
   end
   vim.b[bufnr].sqlserver_result_keymap_prefix = prefix
@@ -173,6 +173,8 @@ end
 
 function M.which_key_items(handlers)
   return {
+    { "y", handlers.copy_results, desc = "Copy Results as HTML and TSV" },
+    { "Y", handlers.copy_execution_results, desc = "Copy Execution Results as HTML and TSV" },
     { "v", handlers.inspect_result_cell, desc = "Inspect Cell" },
     { "V", handlers.inspect_result_cell_buffer, desc = "Open Cell in Buffer" },
     { "s", handlers.export_query_results, desc = "Export Query Result", icon = { icon = "", color = "green" } },
@@ -206,7 +208,7 @@ function M.which_key_visual_items(handlers)
     {
       "y",
       handlers.copy_result_selection,
-      desc = "Copy Selected Cells as HTML",
+      desc = "Copy Selected Cells as HTML and TSV",
     },
   }
 end
